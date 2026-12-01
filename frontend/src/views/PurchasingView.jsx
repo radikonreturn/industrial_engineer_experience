@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Plus, PackageCheck, Check } from 'lucide-react';
+import { Plus, PackageCheck, Check, AlertCircle } from 'lucide-react';
 import StatusBadge from '../components/StatusBadge';
 import { Button, Card, INPUT_CLASS, SectionHeader } from '../components/ui';
 
@@ -22,6 +22,8 @@ function formatDateTime(isoString) {
 
 export default function PurchasingView({
   items,
+  suppliers,
+  simulation,
   purchaseOrders,
   onCreatePurchaseOrder,
   onReceivePurchaseOrder,
@@ -32,8 +34,8 @@ export default function PurchasingView({
   );
 
   const [itemId, setItemId] = useState('');
+  const [supplierId, setSupplierId] = useState('');
   const [quantity, setQuantity] = useState('500');
-  const [leadTimeDays, setLeadTimeDays] = useState('2');
   const [submitting, setSubmitting] = useState(false);
   const [receivingId, setReceivingId] = useState(null);
 
@@ -46,27 +48,45 @@ export default function PurchasingView({
     [purchasableItems, effectiveItemId]
   );
 
+  const effectiveSupplierId =
+    supplierId || (suppliers[0] ? String(suppliers[0].id) : '');
+  const selectedSupplier = useMemo(
+    () =>
+      suppliers.find((s) => String(s.id) === String(effectiveSupplierId)) || null,
+    [suppliers, effectiveSupplierId]
+  );
+
+  const baseMoq = Number(selectedItem?.specs?.moq || 0);
+  const effectiveMoq = selectedSupplier
+    ? Number((baseMoq * selectedSupplier.moq_multiplier).toFixed(2))
+    : baseMoq;
+
+  const numericQty = Number(quantity) || 0;
+  const isBelowMoq = effectiveMoq > 0 && numericQty > 0 && numericQty < effectiveMoq;
+
+  const currentDay = simulation?.current_day ?? 1;
+  const leadDays = selectedSupplier?.lead_time_days ?? 3;
+  const deliveryDay = currentDay + leadDays;
+  const priceMult = selectedSupplier?.price_multiplier ?? 1.0;
+
   const estimatedTotal = useMemo(() => {
-    const qty = Number(quantity) || 0;
-    if (!selectedItem || qty <= 0) return 0;
-    return qty * selectedItem.unit_cost;
-  }, [selectedItem, quantity]);
+    if (!selectedItem || numericQty <= 0) return 0;
+    return numericQty * selectedItem.unit_cost * priceMult;
+  }, [selectedItem, numericQty, priceMult]);
 
   const handleCreate = async (e) => {
     e.preventDefault();
-    const qty = Number(quantity);
-    const lt = Number(leadTimeDays);
-    if (!selectedItem || !qty || qty <= 0) return;
+    if (!selectedItem || !numericQty || numericQty <= 0) return;
 
     setSubmitting(true);
     try {
       const ok = await onCreatePurchaseOrder({
         item_id: selectedItem.id,
-        quantity: qty,
-        lead_time_days: lt || 2,
+        supplier_id: selectedSupplier ? selectedSupplier.id : null,
+        quantity: numericQty,
       });
       if (ok) {
-        setQuantity('500');
+        setQuantity(String(effectiveMoq || 500));
       }
     } finally {
       setSubmitting(false);
@@ -84,15 +104,15 @@ export default function PurchasingView({
 
   return (
     <div className="space-y-5">
-      {/* Top Action Card: Create Purchase Order */}
+      {/* Top Action Card: Create Purchase Order with Supplier & MOQ */}
       <Card>
         <SectionHeader
           title="Yeni Satın Alma Siparişi"
-          subtitle="Hammadde ve ambalaj eksiklerini tedarik etmek için sipariş oluşturun."
+          subtitle="Standart (düşük maliyet, yüksek MOQ) veya Ekspres (1 gün teslim, %20 fiyat farkı, %50 MOQ) tedarikçi seçin."
         />
-        <form onSubmit={handleCreate} className="p-4">
+        <form onSubmit={handleCreate} className="space-y-3 p-4">
           <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
-            <div className="md:col-span-5">
+            <div className="md:col-span-4">
               <label className="mb-1.5 block text-xs font-medium text-zinc-700">
                 Malzeme (Hammadde / Ambalaj)
               </label>
@@ -108,11 +128,32 @@ export default function PurchasingView({
                   return (
                     <option key={item.id} value={item.id}>
                       {item.code} – {item.name} (Stok:{' '}
-                      {formatNumber(item.current_stock, 1)} {item.unit})
+                      {formatNumber(item.current_stock, 0)} {item.unit})
                       {crit}
                     </option>
                   );
                 })}
+              </select>
+            </div>
+
+            <div className="md:col-span-4">
+              <label className="mb-1.5 block text-xs font-medium text-zinc-700">
+                Tedarikçi
+              </label>
+              <select
+                value={effectiveSupplierId}
+                onChange={(e) => setSupplierId(e.target.value)}
+                required
+                className={INPUT_CLASS}
+              >
+                {suppliers.map((sup) => (
+                  <option key={sup.id} value={sup.id}>
+                    {sup.name} · {sup.lead_time_days} gün ·{' '}
+                    {sup.price_multiplier > 1
+                      ? `+%${Math.round((sup.price_multiplier - 1) * 100)} fiyat`
+                      : 'Normal fiyat'}
+                  </option>
+                ))}
               </select>
             </div>
 
@@ -131,22 +172,7 @@ export default function PurchasingView({
               />
             </div>
 
-            <div className="md:col-span-2">
-              <label className="mb-1.5 block text-xs font-medium text-zinc-700">
-                Tedarik (Gün)
-              </label>
-              <input
-                type="number"
-                min="1"
-                max="30"
-                required
-                value={leadTimeDays}
-                onChange={(e) => setLeadTimeDays(e.target.value)}
-                className={`${INPUT_CLASS} tabular-nums`}
-              />
-            </div>
-
-            <div className="flex items-end md:col-span-3">
+            <div className="flex items-end md:col-span-2">
               <Button
                 type="submit"
                 variant="primary"
@@ -155,13 +181,26 @@ export default function PurchasingView({
                 className="w-full"
               >
                 <Plus strokeWidth={1.75} className="h-4 w-4" />
-                {submitting ? 'Kaydediliyor...' : 'Sipariş Oluştur'}
+                {submitting ? 'Kaydediliyor...' : 'Sipariş Ver'}
               </Button>
             </div>
           </div>
 
+          {isBelowMoq && (
+            <div className="flex items-center gap-2 rounded-md border border-red-200/80 bg-red-50 px-3 py-2 text-xs text-red-700">
+              <AlertCircle strokeWidth={1.75} className="h-4 w-4 shrink-0" />
+              <span>
+                Girilen miktar seçilen tedarikçi için minimum sipariş miktarının (MOQ:{' '}
+                <strong className="font-mono">
+                  {formatNumber(effectiveMoq, 0)} {selectedItem?.unit}
+                </strong>
+                ) altında.
+              </span>
+            </div>
+          )}
+
           {selectedItem && (
-            <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-zinc-100 pt-3 text-xs text-zinc-500 tabular-nums">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-zinc-100 pt-3 text-xs text-zinc-500 tabular-nums">
               <span>
                 Mevcut:{' '}
                 <strong className="font-medium text-zinc-900">
@@ -169,19 +208,19 @@ export default function PurchasingView({
                 </strong>
               </span>
               <span>
-                Emniyet:{' '}
-                <strong className="font-medium text-zinc-900">
-                  {formatNumber(selectedItem.safety_stock, 2)} {selectedItem.unit}
+                Efektif MOQ:{' '}
+                <strong className="font-mono font-medium text-zinc-900">
+                  {formatNumber(effectiveMoq, 0)} {selectedItem.unit}
                 </strong>
               </span>
               <span>
-                Birim Maliyet:{' '}
-                <strong className="font-medium text-zinc-900">
-                  ₺{formatNumber(selectedItem.unit_cost, 2)}
+                Tahmini Teslim:{' '}
+                <strong className="font-mono font-medium text-zinc-900">
+                  Gün {deliveryDay} ({leadDays} gün)
                 </strong>
               </span>
-              <span className="ml-auto font-medium text-zinc-950">
-                Tahmini Tutar: ₺{formatNumber(estimatedTotal, 2)}
+              <span className="ml-auto font-mono font-semibold text-zinc-950">
+                Toplam: ₺{formatNumber(estimatedTotal, 2)}
               </span>
             </div>
           )}
@@ -210,78 +249,82 @@ export default function PurchasingView({
                 <tr>
                   <th className="px-4 py-2.5">Sipariş No</th>
                   <th className="px-4 py-2.5">Malzeme</th>
+                  <th className="px-4 py-2.5">Tedarikçi</th>
                   <th className="px-4 py-2.5 text-right">Miktar</th>
-                  <th className="px-4 py-2.5 text-right">Toplam Tutar</th>
-                  <th className="px-4 py-2.5 text-right">Tedarik</th>
+                  <th className="px-4 py-2.5 text-right">Toplam Maliyet</th>
+                  <th className="px-4 py-2.5 text-center">Teslim</th>
                   <th className="px-4 py-2.5 text-center">Durum</th>
-                  <th className="px-4 py-2.5 text-right">Tarih</th>
                   <th className="px-4 py-2.5 text-right">İşlem</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100">
-                {purchaseOrders.map((po) => {
-                  const totalCost = po.quantity * po.item_unit_cost;
-                  return (
-                    <tr
-                      key={po.id}
-                      className="bg-white transition-colors hover:bg-zinc-50/70"
-                    >
-                      <td className="px-4 py-2.5 font-mono text-xs font-medium text-zinc-950">
-                        {po.po_no}
-                      </td>
-                      <td className="px-4 py-2.5">
-                        <span className="font-mono text-xs font-medium text-zinc-900">
-                          {po.item_code}
-                        </span>
-                        <span className="ml-2 text-xs text-zinc-500">
-                          {po.item_name}
-                        </span>
-                      </td>
-                      <td className="px-4 py-2.5 text-right font-medium text-zinc-950 tabular-nums">
-                        {formatNumber(po.quantity, 2)}{' '}
-                        <span className="text-xs font-normal text-zinc-500">
-                          {po.item_unit}
-                        </span>
-                      </td>
-                      <td className="px-4 py-2.5 text-right text-zinc-700 tabular-nums">
-                        ₺{formatNumber(totalCost, 2)}
-                      </td>
-                      <td className="px-4 py-2.5 text-right font-mono text-xs text-zinc-600 tabular-nums">
-                        {po.lead_time_days} gün
-                      </td>
-                      <td className="px-4 py-2.5 text-center">
-                        <StatusBadge value={po.status} />
-                      </td>
-                      <td className="px-4 py-2.5 text-right font-mono text-xs text-zinc-500 tabular-nums">
-                        {formatDateTime(po.created_at)}
-                      </td>
-                      <td className="px-4 py-2.5 text-right">
-                        {po.status === 'ORDERED' ? (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant="primary"
-                            disabled={receivingId === po.id}
-                            onClick={() => handleReceive(po)}
-                          >
-                            <PackageCheck
-                              strokeWidth={1.75}
-                              className="h-3.5 w-3.5"
-                            />
-                            {receivingId === po.id
-                              ? 'İşleniyor...'
-                              : 'Teslim Al (Stoğa İşle)'}
-                          </Button>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
-                            <Check strokeWidth={1.75} className="h-3.5 w-3.5" />
-                            Stoğa İşlendi
-                          </span>
+                {purchaseOrders.map((po) => (
+                  <tr
+                    key={po.id}
+                    className="bg-white transition-colors hover:bg-zinc-50/70"
+                  >
+                    <td className="px-4 py-2.5 font-mono text-xs font-medium text-zinc-950">
+                      {po.po_no}
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <span className="font-mono text-xs font-medium text-zinc-900">
+                        {po.item_code}
+                      </span>
+                      <span className="ml-2 text-xs text-zinc-500">
+                        {po.item_name}
+                      </span>
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <div className="flex items-center gap-1.5">
+                        {po.supplier_tier && (
+                          <StatusBadge value={po.supplier_tier} />
                         )}
-                      </td>
-                    </tr>
-                  );
-                })}
+                        <span className="text-xs text-zinc-600">
+                          {po.supplier_code || '—'}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="px-4 py-2.5 text-right font-medium text-zinc-950 tabular-nums">
+                      {formatNumber(po.quantity, 2)}{' '}
+                      <span className="text-xs font-normal text-zinc-500">
+                        {po.item_unit}
+                      </span>
+                    </td>
+                    <td className="px-4 py-2.5 text-right font-mono text-xs font-medium text-zinc-900 tabular-nums">
+                      ₺{formatNumber(po.total_cost, 2)}
+                    </td>
+                    <td className="px-4 py-2.5 text-center font-mono text-xs text-zinc-600 tabular-nums">
+                      {po.delivery_day ? `Gün ${po.delivery_day}` : `${po.lead_time_days}g`}
+                    </td>
+                    <td className="px-4 py-2.5 text-center">
+                      <StatusBadge value={po.status} />
+                    </td>
+                    <td className="px-4 py-2.5 text-right">
+                      {po.status === 'ORDERED' ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="primary"
+                          disabled={receivingId === po.id}
+                          onClick={() => handleReceive(po)}
+                        >
+                          <PackageCheck
+                            strokeWidth={1.75}
+                            className="h-3.5 w-3.5"
+                          />
+                          {receivingId === po.id
+                            ? 'İşleniyor...'
+                            : 'Teslim Al'}
+                        </Button>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
+                          <Check strokeWidth={1.75} className="h-3.5 w-3.5" />
+                          Stoğa İşlendi
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>

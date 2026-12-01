@@ -40,7 +40,7 @@ def list_purchase_orders(db: Session = Depends(get_db)) -> list[PurchaseOrderRea
     """Return all purchase orders ordered newest first."""
     orders = db.scalars(
         select(PurchaseOrder)
-        .options(joinedload(PurchaseOrder.item))
+        .options(joinedload(PurchaseOrder.item), joinedload(PurchaseOrder.supplier))
         .order_by(PurchaseOrder.created_at.desc(), PurchaseOrder.id.desc())
     ).all()
     return [serialize_purchase_order(po) for po in orders]

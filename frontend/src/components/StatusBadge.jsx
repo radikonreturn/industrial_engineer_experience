@@ -58,6 +58,10 @@ const STATUS_META = {
     label: 'Hammadde',
     cls: 'text-zinc-700 bg-zinc-100 border-zinc-200/80',
   },
+  SEMI_FINISHED: {
+    label: 'Yarı Mamul',
+    cls: 'text-blue-700 bg-blue-50 border-blue-200/80',
+  },
   FINISHED_GOOD: {
     label: 'Mamul',
     cls: 'text-zinc-900 bg-zinc-100 border-zinc-300/80',
@@ -65,6 +69,16 @@ const STATUS_META = {
   PACKAGING: {
     label: 'Ambalaj',
     cls: 'text-zinc-600 bg-zinc-50 border-zinc-200/80',
+  },
+
+  // Supplier Tiers
+  STANDARD: {
+    label: 'Standart',
+    cls: 'text-zinc-700 bg-zinc-100 border-zinc-200/80',
+  },
+  EXPRESS: {
+    label: 'Ekspres',
+    cls: 'text-amber-700 bg-amber-50 border-amber-200/80',
   },
 
   // Stock Movement Reasons

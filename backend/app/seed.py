@@ -19,6 +19,7 @@ from app.models import (
     SimulationState,
     SimulationStatus,
     StockMovement,
+    Supplier,
     WorkOrder,
 )
 from sectors import DEFAULT_SECTOR, get_sector_definition
@@ -36,9 +37,11 @@ def ensure_simulation_state(db: Session) -> SimulationState:
     """Guarantee a singleton SimulationState and sector CrisisEvents exist."""
     sim = db.scalars(select(SimulationState).limit(1)).first()
     if sim is None:
+        sector_def = get_sector_definition(DEFAULT_SECTOR)
         sim = SimulationState(
             active_sector=DEFAULT_SECTOR,
             current_day=1,
+            total_days=int(sector_def.get("total_days", 10)),
             status=SimulationStatus.RUNNING,
             extra_costs=0.0,
             downtime_hours=0.0,
@@ -46,6 +49,12 @@ def ensure_simulation_state(db: Session) -> SimulationState:
         )
         db.add(sim)
         db.flush()
+
+    supplier_count = db.scalar(select(func.count(Supplier.id))) or 0
+    if supplier_count == 0:
+        sector_def = get_sector_definition(sim.active_sector)
+        for sup_cfg in sector_def.get("suppliers", []):
+            db.add(Supplier(**sup_cfg))
 
     crisis_count = db.scalar(select(func.count(CrisisEvent.id))) or 0
     if crisis_count == 0:
@@ -92,6 +101,7 @@ def reset_and_seed_db(db: Session, sector: str | None = None) -> dict:
         db.execute(delete(StockMovement))
         db.execute(delete(WorkOrder))
         db.execute(delete(PurchaseOrder))
+        db.execute(delete(Supplier))
         db.execute(delete(SalesOrder))
         db.execute(delete(Mold))
         db.execute(delete(BomItem))
@@ -99,7 +109,10 @@ def reset_and_seed_db(db: Session, sector: str | None = None) -> dict:
         db.execute(delete(Item))
         db.flush()
 
-        # 1. Machines
+        # 1. Suppliers & Machines
+        suppliers = [Supplier(**s) for s in sector_def.get("suppliers", [])]
+        db.add_all(suppliers)
+
         machines = [Machine(**m) for m in sector_def["machines"]]
         db.add_all(machines)
 
@@ -156,6 +169,7 @@ def reset_and_seed_db(db: Session, sector: str | None = None) -> dict:
             SimulationState(
                 active_sector=sector_def["key"],
                 current_day=1,
+                total_days=int(sector_def.get("total_days", 10)),
                 status=SimulationStatus.RUNNING,
                 extra_costs=0.0,
                 downtime_hours=0.0,

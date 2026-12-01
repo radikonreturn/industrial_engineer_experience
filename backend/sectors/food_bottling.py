@@ -4,25 +4,55 @@ from __future__ import annotations
 
 from typing import Any
 
-from app.models import CrisisEventType, ItemType, MachineStatus, SalesOrderStatus
+from app.models import (
+    CrisisEventType,
+    ItemType,
+    MachineStatus,
+    MachineType,
+    SalesOrderStatus,
+    SupplierTier,
+)
 
 SECTOR_DEF: dict[str, Any] = {
     "key": "food_bottling",
     "name": "Gıda Dolum & Paketleme",
-    "short_label": "Sektör: Gıda Dolum & Paketleme – Hafta 1",
+    "short_label": "Gıda Dolum & Paketleme · 5 Günlük Planlama",
     "excel_filename": "Gida_Dolum_Planlama_Sablonu.xlsx",
+    "total_days": 5,
+    "overtime_bonus_hours": 40.0,
     "mission_summary": (
         "SIP-201 (20.000 adet 500 ml Portakal Suyu), SIP-202 (10.000 adet 1 L Şeftali Nektarı) "
         "ve SIP-203 (4.000 adet 5 L Doğal Kaynak Suyu) siparişlerini 5 iş günü içinde planlayın. "
         "Kritik stoktaki şurup/aroma konsantresini tedarik edin, hat sınıfına uygun dolum hatlarına "
         "iş emri atayın ve sevkiyatları zamanında tamamlayın."
     ),
+    "suppliers": [
+        {
+            "code": "TED-STD",
+            "name": "Ege Gıda Tedarik (Standart)",
+            "tier": SupplierTier.STANDARD,
+            "lead_time_days": 3,
+            "price_multiplier": 1.0,
+            "moq_multiplier": 1.0,
+        },
+        {
+            "code": "TED-EXP",
+            "name": "Soğuk Zincir Ekspres A.Ş.",
+            "tier": SupplierTier.EXPRESS,
+            "lead_time_days": 1,
+            "price_multiplier": 1.20,
+            "moq_multiplier": 0.5,
+        },
+    ],
     "machines": [
         {
             "code": "DLM-01",
             "name": "500 ml PET Dolum Hattı (Sınıf 100)",
+            "machine_type": MachineType.INJECTION_PRESS,
             "status": MachineStatus.IDLE,
+            "base_capacity_hours": 120.0,
             "weekly_capacity_hours": 120.0,
+            "overtime_enabled": False,
             "specs": {
                 "tonnage": 100,
                 "hourly_cost": 380,
@@ -33,8 +63,11 @@ SECTOR_DEF: dict[str, Any] = {
         {
             "code": "DLM-02",
             "name": "1 L Cam Şişe Dolum Hattı (Sınıf 200)",
+            "machine_type": MachineType.INJECTION_PRESS,
             "status": MachineStatus.IDLE,
+            "base_capacity_hours": 120.0,
             "weekly_capacity_hours": 120.0,
+            "overtime_enabled": False,
             "specs": {
                 "tonnage": 200,
                 "hourly_cost": 520,
@@ -45,8 +78,11 @@ SECTOR_DEF: dict[str, Any] = {
         {
             "code": "DLM-03",
             "name": "5 L Bidon Dolum Hattı (Sınıf 300)",
+            "machine_type": MachineType.INJECTION_PRESS,
             "status": MachineStatus.IDLE,
+            "base_capacity_hours": 120.0,
             "weekly_capacity_hours": 120.0,
+            "overtime_enabled": False,
             "specs": {
                 "tonnage": 300,
                 "hourly_cost": 680,
@@ -64,7 +100,7 @@ SECTOR_DEF: dict[str, Any] = {
             "current_stock": 18000.0,
             "safety_stock": 5000.0,
             "unit_cost": 4.0,
-            "specs": {"filtration": "UV + RO", "ph": 7.4},
+            "specs": {"filtration": "UV + RO", "ph": 7.4, "moq": 5000.0},
         },
         {
             "code": "GD-SKR",
@@ -74,7 +110,7 @@ SECTOR_DEF: dict[str, Any] = {
             "current_stock": 420.0,
             "safety_stock": 600.0,
             "unit_cost": 95.0,
-            "specs": {"brix": 65, "storage": "Soğuk Depo 4C"},
+            "specs": {"brix": 65, "storage": "Soğuk Depo 4C", "moq": 200.0},
         },
         {
             "code": "AMB-SIS",
@@ -84,7 +120,7 @@ SECTOR_DEF: dict[str, Any] = {
             "current_stock": 15000.0,
             "safety_stock": 6000.0,
             "unit_cost": 3.5,
-            "specs": {"material": "Food-Grade PET/Cam"},
+            "specs": {"material": "Food-Grade PET/Cam", "moq": 2000.0},
         },
         {
             "code": "AMB-SHR",
@@ -94,7 +130,7 @@ SECTOR_DEF: dict[str, Any] = {
             "current_stock": 650.0,
             "safety_stock": 300.0,
             "unit_cost": 18.0,
-            "specs": {"pack_type": "12li Koli"},
+            "specs": {"pack_type": "12li Koli", "moq": 200.0},
         },
         {
             "code": "MM-MS500",

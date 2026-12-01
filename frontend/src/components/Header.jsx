@@ -23,7 +23,7 @@ export default function Header({
 }) {
   const activeCrises = simulation?.active_crises || [];
   const currentDay = simulation?.current_day ?? 1;
-  const maxDays = simulation?.max_days ?? 5;
+  const maxDays = simulation?.max_days ?? 10;
   const isCompleted = simulation?.status === 'COMPLETED';
   const sectors = simulation?.available_sectors || [];
 
@@ -45,7 +45,7 @@ export default function Header({
           >
             {sectors.map((sec) => (
               <option key={sec.key} value={sec.key}>
-                {sec.name} · Hafta 1
+                {sec.short_label}
               </option>
             ))}
           </select>

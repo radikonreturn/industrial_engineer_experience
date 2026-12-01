@@ -128,19 +128,36 @@ def compute_factory_scorecard(db: Session, sim: SimulationState) -> FactoryScore
     otd_pct = round((on_time_orders / total_orders) * 100.0, 1) if total_orders else 100.0
 
     # 2. OEE = Availability x Performance x Quality
-    planned_capacity_hours = round(len(machines) * BASELINE_MACHINE_WEEKLY_HOURS, 2)
+    planned_capacity_hours = round(sum(m.base_capacity_hours for m in machines), 2)
     availability_ratio = (
         max(0.0, min(1.0, (planned_capacity_hours - sim.downtime_hours) / planned_capacity_hours))
         if planned_capacity_hours > 0
         else 1.0
     )
 
-    required_production_hours = 0.0
-    for so in sales_orders:
-        mold = mold_by_fg.get(so.item_id)
-        if mold:
-            required_production_hours += calculate_estimated_hours(so.quantity, mold)
-    required_production_hours = round(required_production_hours, 2)
+    bom_items = db.scalars(
+        select(BomItem).options(joinedload(BomItem.component_item))
+    ).all()
+    bom_by_parent: dict[int, list[BomItem]] = {}
+    scrap_by_parent: dict[int, list[float]] = {}
+    for b in bom_items:
+        bom_by_parent.setdefault(b.parent_item_id, []).append(b)
+        scrap_by_parent.setdefault(b.parent_item_id, []).append(b.scrap_rate)
+
+    def _accumulate_required_hours(item_id: int, qty: float) -> float:
+        hours = 0.0
+        mold = mold_by_fg.get(item_id)
+        if mold and qty > 0:
+            hours += calculate_estimated_hours(int(round(qty)), mold)
+        for b in bom_by_parent.get(item_id, []):
+            if b.component_item.type == ItemType.SEMI_FINISHED:
+                child_qty = b.quantity_per_unit * (1.0 + b.scrap_rate) * qty
+                hours += _accumulate_required_hours(b.component_item_id, child_qty)
+        return hours
+
+    required_production_hours = round(
+        sum(_accumulate_required_hours(so.item_id, so.quantity) for so in sales_orders), 2
+    )
 
     completed_production_hours = round(
         sum(wo.estimated_hours for wo in completed_wos), 2
@@ -152,11 +169,6 @@ def compute_factory_scorecard(db: Session, sim: SimulationState) -> FactoryScore
     )
 
     # Quality yield from BOM scrap rates of completed work orders
-    bom_items = db.scalars(select(BomItem)).all()
-    scrap_by_parent: dict[int, list[float]] = {}
-    for b in bom_items:
-        scrap_by_parent.setdefault(b.parent_item_id, []).append(b.scrap_rate)
-
     if completed_wos:
         weighted_yield_sum = 0.0
         total_qty_completed = 0
@@ -184,18 +196,25 @@ def compute_factory_scorecard(db: Session, sim: SimulationState) -> FactoryScore
         required_production_hours=required_production_hours,
     )
 
-    # 3. Cost Breakdown (TL)
+    # 3. Cost Breakdown (TL) — respects 1.5x overtime hourly cost multiplier
     consumption_movements = db.scalars(
         select(StockMovement)
         .options(joinedload(StockMovement.item))
         .where(StockMovement.reason == "WO_CONSUMPTION")
     ).all()
     material_cost = round(
-        sum(abs(mv.change_qty) * mv.item.unit_cost for mv in consumption_movements), 2
+        sum(
+            abs(mv.change_qty) * mv.item.unit_cost
+            for mv in consumption_movements
+            if mv.item.type in (ItemType.RAW_MATERIAL, ItemType.PACKAGING)
+        ),
+        2,
     )
     machine_operating_cost = round(
         sum(
-            wo.estimated_hours * float(wo.machine.specs.get("hourly_cost", 400))
+            wo.estimated_hours
+            * float(wo.machine.specs.get("hourly_cost", 400))
+            * (1.5 if wo.machine.overtime_enabled else 1.0)
             for wo in completed_wos
         ),
         2,
@@ -302,7 +321,7 @@ def get_simulation_state(db: Session) -> SimulationStateRead:
         mission_summary=sector_def["mission_summary"],
         available_sectors=[SectorInfo(**s) for s in list_sectors()],
         current_day=sim.current_day,
-        max_days=5,
+        max_days=sim.total_days,
         status=sim.status,
         extra_costs=round(sim.extra_costs, 2),
         downtime_hours=round(sim.downtime_hours, 2),
@@ -338,10 +357,13 @@ def advance_simulation_day(db: Session) -> SimulationStateRead:
             ),
         )
 
-    if sim.current_day >= 5:
+    if sim.current_day >= sim.total_days:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Haftanın son günündesiniz (Gün 5). Sonuçları görmek için 'Haftayı Bitir' butonunu kullanın.",
+            detail=(
+                f"Planlama döneminin son günündesiniz (Gün {sim.total_days}). "
+                "Sonuçları görmek için 'Dönemi Bitir' butonunu kullanın."
+            ),
         )
 
     try:
@@ -549,7 +571,7 @@ def finish_simulation_week(db: Session) -> SimulationStateRead:
         for so in remaining_open:
             so.status = SalesOrderStatus.LATE
 
-        sim.current_day = 5
+        sim.current_day = sim.total_days
         sim.status = SimulationStatus.COMPLETED
         db.flush()
 

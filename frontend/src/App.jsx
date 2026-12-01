@@ -19,6 +19,7 @@ export default function App() {
   const [items, setItems] = useState([]);
   const [boms, setBoms] = useState([]);
   const [machines, setMachines] = useState([]);
+  const [suppliers, setSuppliers] = useState([]);
   const [workOrders, setWorkOrders] = useState([]);
   const [purchaseOrders, setPurchaseOrders] = useState([]);
   const [excelSubmissions, setExcelSubmissions] = useState([]);
@@ -62,6 +63,7 @@ export default function App() {
           itemsRes,
           bomsRes,
           machinesRes,
+          suppliersRes,
           woRes,
           poRes,
           excelRes,
@@ -71,6 +73,7 @@ export default function App() {
           erpApi.getItems(),
           erpApi.getBoms(),
           erpApi.getMachines(),
+          erpApi.getSuppliers(),
           erpApi.getWorkOrders(),
           erpApi.getPurchaseOrders(),
           erpApi.getExcelSubmissions(),
@@ -81,6 +84,7 @@ export default function App() {
         setItems(itemsRes);
         setBoms(bomsRes);
         setMachines(machinesRes);
+        setSuppliers(suppliersRes);
         setWorkOrders(woRes);
         setPurchaseOrders(poRes);
         setExcelSubmissions(excelRes);
@@ -223,15 +227,36 @@ export default function App() {
     try {
       const wo = await erpApi.createWorkOrder(payload);
       await fetchAllData({ silent: true });
+      const purgingSuffix =
+        wo.purging_setup_min > 0
+          ? ` (+${wo.purging_setup_min} dk temizlik dahil)`
+          : '';
       pushToast(
         'success',
         'İş Emri Oluşturuldu',
-        `${wo.wo_no} (${wo.item_code}, ${wo.planned_qty.toLocaleString('tr-TR')} adet) ${wo.machine_code} makinesine ${wo.estimated_hours} saat olarak atandı.`
+        `${wo.wo_no} (${wo.item_code}, ${wo.planned_qty.toLocaleString('tr-TR')} adet) ${wo.machine_code} makinesine ${wo.estimated_hours} saat${purgingSuffix} olarak atandı.`
       );
       return wo;
     } catch (err) {
       pushToast('error', 'İş Emri Oluşturulamadı', extractApiError(err));
       return null;
+    }
+  };
+
+  const handleToggleMachineOvertime = async (machineId, overtimeEnabled) => {
+    try {
+      const updated = await erpApi.toggleMachineOvertime(
+        machineId,
+        overtimeEnabled
+      );
+      await fetchAllData({ silent: true });
+      pushToast(
+        'info',
+        overtimeEnabled ? 'Fazla Mesai Açıldı' : 'Fazla Mesai Kapatıldı',
+        `${updated.code} kapasitesi ${updated.weekly_capacity_hours} saat olarak güncellendi (Saatlik: ₺${updated.effective_hourly_cost}).`
+      );
+    } catch (err) {
+      pushToast('error', 'Fazla Mesai Güncellenemedi', extractApiError(err));
     }
   };
 
@@ -339,6 +364,7 @@ export default function App() {
         activeTab={activeTab}
         onSelectTab={setActiveTab}
         sectorName={simulation?.sector_name}
+        maxDays={simulation?.max_days}
       />
 
       <div className="pl-60">
@@ -386,11 +412,14 @@ export default function App() {
                   workOrders={workOrders}
                   onCreateWorkOrder={handleCreateWorkOrder}
                   onUpdateWorkOrderStatus={handleUpdateWorkOrderStatus}
+                  onToggleOvertime={handleToggleMachineOvertime}
                 />
               )}
               {activeTab === 'purchasing' && (
                 <PurchasingView
                   items={items}
+                  suppliers={suppliers}
+                  simulation={simulation}
                   purchaseOrders={purchaseOrders}
                   onCreatePurchaseOrder={handleCreatePurchaseOrder}
                   onReceivePurchaseOrder={handleReceivePurchaseOrder}

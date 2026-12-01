@@ -9,6 +9,20 @@ import {
   SectionHeader,
 } from '../components/ui';
 
+const WO_FILTERS = [
+  { id: 'ALL', label: 'Tümü' },
+  { id: 'SEMI_FINISHED', label: 'Yarı Mamul' },
+  { id: 'FINISHED_GOOD', label: 'Mamul' },
+  { id: 'ASSEMBLY', label: 'Montaj' },
+];
+
+const COLOR_TR = {
+  BLACK: 'Siyah',
+  WHITE: 'Beyaz',
+  GRAY: 'Gri',
+  NATURAL: 'Natürel',
+};
+
 function formatNumber(val, decimals = 2) {
   return Number(val).toLocaleString('tr-TR', {
     minimumFractionDigits: 0,
@@ -16,10 +30,46 @@ function formatNumber(val, decimals = 2) {
   });
 }
 
-function calcEstimatedHours(qty, mold) {
+function calcPurgingInfo(machine, item) {
+  if (!machine || !item || machine.machine_type === 'ASSEMBLY_LINE') {
+    return { minutes: 0, note: null };
+  }
+  const prevResin = machine.last_resin;
+  const prevColor = machine.last_color;
+  const newResin = item.specs?.resin_type || null;
+  const newColor = item.specs?.color || null;
+
+  if (!prevResin && !prevColor) return { minutes: 0, note: null };
+  if (prevResin === newResin && prevColor === newColor) {
+    return { minutes: 0, note: null };
+  }
+  if (prevColor === 'BLACK' && newColor === 'WHITE') {
+    return {
+      minutes: 90,
+      note: 'Siyah -> Beyaz geçişi: +90 dk temizlik (purging) süresi eklendi.',
+    };
+  }
+  if (prevResin && newResin && prevResin !== newResin) {
+    return {
+      minutes: 60,
+      note: `Hammadde değişimi (${prevResin} -> ${newResin}): +60 dk temizlik süresi eklendi.`,
+    };
+  }
+  if (prevColor && newColor && prevColor !== newColor) {
+    const p = COLOR_TR[prevColor] || prevColor;
+    const n = COLOR_TR[newColor] || newColor;
+    return {
+      minutes: 20,
+      note: `Renk değişimi (${p} -> ${n}): +20 dk temizlik süresi eklendi.`,
+    };
+  }
+  return { minutes: 0, note: null };
+}
+
+function calcEstimatedHours(qty, mold, purgingMin = 0) {
   if (!mold || !qty || qty <= 0) return 0;
   const prodHours = ((qty / mold.cavity_count) * mold.cycle_time_sec) / 3600;
-  const setupHours = mold.setup_time_min / 60;
+  const setupHours = (mold.setup_time_min + purgingMin) / 60;
   return Number((prodHours + setupHours).toFixed(2));
 }
 
@@ -29,20 +79,23 @@ export default function ProductionView({
   workOrders,
   onCreateWorkOrder,
   onUpdateWorkOrderStatus,
+  onToggleOvertime,
 }) {
+  const [woFilter, setWoFilter] = useState('ALL');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedItemId, setSelectedItemId] = useState('');
   const [selectedMachineId, setSelectedMachineId] = useState('');
   const [plannedQty, setPlannedQty] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [busyWoId, setBusyWoId] = useState(null);
+  const [busyMachineId, setBusyMachineId] = useState(null);
 
   const openModal = () => {
     const defaultBom = boms[0];
     const defaultMachine = machines[0];
     setSelectedItemId(defaultBom ? String(defaultBom.item.id) : '');
     setSelectedMachineId(defaultMachine ? String(defaultMachine.id) : '');
-    setPlannedQty('8000');
+    setPlannedQty('5000');
     setIsModalOpen(true);
   };
 
@@ -56,16 +109,35 @@ export default function ProductionView({
     [machines, selectedMachineId]
   );
 
+  const isAssemblyItem = Boolean(selectedBom?.item?.specs?.assembly_required);
+  const isAssemblyMachine = selectedMachine?.machine_type === 'ASSEMBLY_LINE';
+
+  const purging = useMemo(
+    () => calcPurgingInfo(selectedMachine, selectedBom?.item),
+    [selectedMachine, selectedBom]
+  );
+
   const numericQty = Number(plannedQty) || 0;
   const estimatedHours = useMemo(
-    () => calcEstimatedHours(numericQty, selectedBom?.mold),
-    [numericQty, selectedBom]
+    () => calcEstimatedHours(numericQty, selectedBom?.mold, purging.minutes),
+    [numericQty, selectedBom, purging.minutes]
   );
 
   const machineTonnage = selectedMachine?.specs?.tonnage ?? 0;
   const requiredTonnage = selectedBom?.mold?.required_tonnage ?? 0;
+
+  const hasLineMismatch =
+    selectedMachine &&
+    selectedBom &&
+    ((isAssemblyItem && !isAssemblyMachine) ||
+      (!isAssemblyItem && isAssemblyMachine));
+
   const hasTonnageWarning =
-    selectedMachine && selectedBom?.mold && machineTonnage < requiredTonnage;
+    !hasLineMismatch &&
+    !isAssemblyItem &&
+    selectedMachine &&
+    selectedBom?.mold &&
+    machineTonnage < requiredTonnage;
 
   const hasCapacityWarning =
     selectedMachine &&
@@ -90,6 +162,18 @@ export default function ProductionView({
       };
     });
   }, [selectedBom, numericQty]);
+
+  const filteredWorkOrders = useMemo(() => {
+    return workOrders.filter((wo) => {
+      if (woFilter === 'ALL') return true;
+      if (woFilter === 'SEMI_FINISHED') return wo.item_type === 'SEMI_FINISHED';
+      if (woFilter === 'ASSEMBLY') return wo.machine_type === 'ASSEMBLY_LINE';
+      if (woFilter === 'FINISHED_GOOD') {
+        return wo.item_type === 'FINISHED_GOOD' && wo.machine_type !== 'ASSEMBLY_LINE';
+      }
+      return true;
+    });
+  }, [workOrders, woFilter]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -120,87 +204,159 @@ export default function ProductionView({
     }
   };
 
+  const handleOvertimeClick = async (machine) => {
+    setBusyMachineId(machine.id);
+    try {
+      await onToggleOvertime(machine.id, !machine.overtime_enabled);
+    } finally {
+      setBusyMachineId(null);
+    }
+  };
+
+  // Group producible items in dropdown for clarity
+  const semiBoms = boms.filter((b) => b.item.type === 'SEMI_FINISHED');
+  const assemblyBoms = boms.filter((b) => b.item.specs?.assembly_required);
+  const directBoms = boms.filter(
+    (b) => b.item.type === 'FINISHED_GOOD' && !b.item.specs?.assembly_required
+  );
+
   return (
     <div className="space-y-5">
-      {/* Machine Capacity Cards */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+      {/* Compact 10-Machine Responsive Grid */}
+      <div
+        className={`grid grid-cols-1 gap-3 sm:grid-cols-2 ${
+          machines.length > 4 ? 'xl:grid-cols-5' : 'lg:grid-cols-3'
+        }`}
+      >
         {machines.map((machine) => {
           const isOverflow = machine.utilization_pct > 100;
           const pct = Math.min(machine.utilization_pct, 100);
+          const isAssembly = machine.machine_type === 'ASSEMBLY_LINE';
+          const lastColorTr = machine.last_color
+            ? COLOR_TR[machine.last_color] || machine.last_color
+            : null;
+
           return (
-            <Card key={machine.id} className="p-4">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-xs font-semibold text-zinc-950">
-                      {machine.code}
+            <Card key={machine.id} className="flex flex-col justify-between p-3.5">
+              <div>
+                <div className="flex items-start justify-between gap-1.5">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-mono text-xs font-semibold text-zinc-950">
+                        {machine.code}
+                      </span>
+                      <span className="rounded border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 font-mono text-[10px] font-medium text-zinc-700 tabular-nums">
+                        {isAssembly ? 'Montaj' : `${machine.specs?.tonnage}T`}
+                      </span>
+                    </div>
+                    <p
+                      className="mt-0.5 truncate text-[11px] text-zinc-500"
+                      title={machine.name}
+                    >
+                      {machine.name}
+                    </p>
+                  </div>
+                  <StatusBadge value={machine.status} />
+                </div>
+
+                {/* Current Resin / Color Sequence Indicator */}
+                <div className="mt-2.5 flex items-center justify-between text-[11px]">
+                  <span className="text-zinc-400">Son Parti:</span>
+                  {machine.last_resin || lastColorTr ? (
+                    <span className="font-mono font-medium text-zinc-800">
+                      {[machine.last_resin, lastColorTr].filter(Boolean).join(' · ')}
                     </span>
-                    <span className="rounded border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 font-mono text-[11px] font-medium text-zinc-700 tabular-nums">
-                      {machine.specs?.tonnage}T
+                  ) : (
+                    <span className="text-zinc-400">
+                      {isAssembly ? 'Montaj' : 'Temiz'}
+                    </span>
+                  )}
+                </div>
+
+                {/* Slim Crisp Capacity Bar */}
+                <div className="mt-2.5 space-y-1">
+                  <div className="flex items-baseline justify-between font-mono text-[11px] tabular-nums">
+                    <span className="font-medium text-zinc-900">
+                      {formatNumber(machine.allocated_hours, 1)} /{' '}
+                      {formatNumber(machine.weekly_capacity_hours, 0)}s
+                    </span>
+                    <span className="text-zinc-500">
+                      %{formatNumber(machine.utilization_pct, 1)}
                     </span>
                   </div>
-                  <p className="mt-1 text-xs text-zinc-500">{machine.name}</p>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-100">
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${
+                        isOverflow ? 'bg-red-600' : 'bg-zinc-900'
+                      }`}
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
                 </div>
-                <StatusBadge value={machine.status} />
               </div>
 
-              {/* Slim Crisp Utilization Bar */}
-              <div className="mt-4 space-y-1.5">
-                <div className="flex items-baseline justify-between text-xs">
-                  <span className="text-zinc-500">Haftalık Kapasite</span>
-                  <span className="font-mono text-xs font-medium text-zinc-950 tabular-nums">
-                    {formatNumber(machine.allocated_hours, 2)} /{' '}
-                    {formatNumber(machine.weekly_capacity_hours, 0)} saat
-                    <span className="ml-1.5 text-zinc-500">
-                      (%{formatNumber(machine.utilization_pct, 1)})
-                    </span>
-                  </span>
-                </div>
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-100">
-                  <div
-                    className={`h-full rounded-full transition-all duration-300 ${
-                      isOverflow ? 'bg-red-600' : 'bg-zinc-900'
+              {/* Overtime Toggle Switch */}
+              <div className="mt-3 flex items-center justify-between border-t border-zinc-100 pt-2.5">
+                <span className="text-[11px] text-zinc-500 tabular-nums">
+                  Mesai (+{formatNumber(machine.overtime_bonus_hours, 0)}s, %50)
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={machine.overtime_enabled}
+                  disabled={busyMachineId === machine.id}
+                  onClick={() => handleOvertimeClick(machine)}
+                  className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${
+                    machine.overtime_enabled ? 'bg-zinc-900' : 'bg-zinc-200'
+                  }`}
+                  title={`Saatlik maliyet: ₺${formatNumber(machine.effective_hourly_cost, 0)}`}
+                >
+                  <span
+                    className={`inline-block h-3 w-3 transform rounded-full bg-white transition-transform ${
+                      machine.overtime_enabled ? 'translate-x-3.5' : 'translate-x-0.5'
                     }`}
-                    style={{ width: `${pct}%` }}
                   />
-                </div>
-              </div>
-
-              <div className="mt-3.5 flex items-center justify-between border-t border-zinc-100 pt-2.5 text-[11px] text-zinc-500 tabular-nums">
-                <span>
-                  Boş:{' '}
-                  <strong className="font-medium text-zinc-800">
-                    {formatNumber(machine.available_hours, 2)} saat
-                  </strong>
-                </span>
-                <span>
-                  Saatlik:{' '}
-                  <strong className="font-medium text-zinc-800">
-                    ₺{formatNumber(machine.specs?.hourly_cost ?? 0, 0)}
-                  </strong>
-                </span>
+                </button>
               </div>
             </Card>
           );
         })}
       </div>
 
-      {/* Work Orders Table */}
+      {/* Work Orders Table with Filter Pills */}
       <Card>
         <SectionHeader
           title="İş Emirleri"
-          subtitle={`Toplam ${workOrders.length} kayıt`}
+          subtitle={`Toplam ${filteredWorkOrders.length} / ${workOrders.length} kayıt`}
           action={
-            <Button type="button" variant="primary" onClick={openModal}>
-              <Plus strokeWidth={1.75} className="h-4 w-4" />
-              Yeni İş Emri Oluştur
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex rounded-md bg-zinc-100 p-0.5">
+                {WO_FILTERS.map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => setWoFilter(f.id)}
+                    className={`rounded-[5px] px-2.5 py-1 text-xs font-medium transition-colors ${
+                      woFilter === f.id
+                        ? 'bg-white text-zinc-950 shadow-2xs'
+                        : 'text-zinc-600 hover:text-zinc-950'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+              <Button type="button" variant="primary" onClick={openModal}>
+                <Plus strokeWidth={1.75} className="h-4 w-4" />
+                Yeni İş Emri Oluştur
+              </Button>
+            </div>
           }
         />
 
-        {workOrders.length === 0 ? (
+        {filteredWorkOrders.length === 0 ? (
           <div className="px-4 py-10 text-center text-xs text-zinc-500">
-            Henüz iş emri oluşturulmadı. Üretim planlamak için &ldquo;Yeni İş Emri Oluştur&rdquo; butonunu kullanın.
+            Bu filtrede iş emri bulunmuyor.
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -208,17 +364,17 @@ export default function ProductionView({
               <thead className="border-b border-zinc-200 bg-zinc-50/80 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
                 <tr>
                   <th className="px-4 py-2.5">İş Emri No</th>
-                  <th className="px-4 py-2.5">Mamul</th>
-                  <th className="px-4 py-2.5">Kalıp</th>
+                  <th className="px-4 py-2.5">Ürün</th>
+                  <th className="px-4 py-2.5">Tür</th>
                   <th className="px-4 py-2.5">Makine</th>
-                  <th className="px-4 py-2.5 text-right">Planlanan Miktar</th>
-                  <th className="px-4 py-2.5 text-right">Tahmini Süre</th>
+                  <th className="px-4 py-2.5 text-right">Miktar</th>
+                  <th className="px-4 py-2.5 text-right">Süre / Purging</th>
                   <th className="px-4 py-2.5 text-center">Durum</th>
                   <th className="px-4 py-2.5 text-right">İşlem</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100">
-                {workOrders.map((wo) => {
+                {filteredWorkOrders.map((wo) => {
                   const isBusy = busyWoId === wo.id;
                   return (
                     <tr
@@ -236,8 +392,8 @@ export default function ProductionView({
                           {wo.item_name}
                         </span>
                       </td>
-                      <td className="px-4 py-2.5 font-mono text-xs text-zinc-600 tabular-nums">
-                        {wo.mold_code} ({wo.mold_required_tonnage}T)
+                      <td className="px-4 py-2.5">
+                        <StatusBadge value={wo.item_type} />
                       </td>
                       <td className="px-4 py-2.5 font-mono text-xs font-medium text-zinc-900">
                         {wo.machine_code}
@@ -246,8 +402,18 @@ export default function ProductionView({
                         {formatNumber(wo.planned_qty, 0)}{' '}
                         <span className="text-xs font-normal text-zinc-500">adet</span>
                       </td>
-                      <td className="px-4 py-2.5 text-right font-mono text-xs text-zinc-700 tabular-nums">
-                        {formatNumber(wo.estimated_hours, 2)} saat
+                      <td className="px-4 py-2.5 text-right font-mono text-xs tabular-nums">
+                        <span className="text-zinc-900">
+                          {formatNumber(wo.estimated_hours, 2)} saat
+                        </span>
+                        {wo.purging_setup_min > 0 && (
+                          <span
+                            className="ml-1.5 rounded border border-amber-200/80 bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700"
+                            title={wo.purging_note || ''}
+                          >
+                            +{wo.purging_setup_min} dk
+                          </span>
+                        )}
                       </td>
                       <td className="px-4 py-2.5 text-center">
                         <StatusBadge value={wo.status} />
@@ -263,7 +429,7 @@ export default function ProductionView({
                               onClick={() => handleStatusChange(wo, 'IN_PROGRESS')}
                             >
                               <Play strokeWidth={1.75} className="h-3.5 w-3.5" />
-                              Üretimi Başlat
+                              Başlat
                             </Button>
                           )}
 
@@ -299,7 +465,7 @@ export default function ProductionView({
       <Modal
         isOpen={isModalOpen}
         title="Yeni İş Emri Oluştur"
-        subtitle="Mamul seçildiğinde bağlı kalıp, gerekli tonaj ve tahmini üretim süresi otomatik hesaplanır."
+        subtitle="Ürün seçildiğinde kalıp/fikstür, sıra bağımlı temizlik (purging) süresi ve tahmini süre hesaplanır."
         onClose={() => setIsModalOpen(false)}
         maxWidth="max-w-2xl"
       >
@@ -307,7 +473,7 @@ export default function ProductionView({
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label className="mb-1.5 block text-xs font-medium text-zinc-700">
-                Mamul
+                Üretilecek Ürün (Yarı Mamul / Mamul)
               </label>
               <select
                 value={selectedItemId}
@@ -315,17 +481,37 @@ export default function ProductionView({
                 required
                 className={INPUT_CLASS}
               >
-                {boms.map((b) => (
-                  <option key={b.item.id} value={b.item.id}>
-                    {b.item.code} – {b.item.name}
-                  </option>
-                ))}
+                {semiBoms.length > 0 && (
+                  <optgroup label="Yarı Mamuller (Enjeksiyon)">
+                    {semiBoms.map((b) => (
+                      <option key={b.item.id} value={b.item.id}>
+                        {b.item.code} – {b.item.name} ({b.mold?.required_tonnage}T)
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {assemblyBoms.length > 0 && (
+                  <optgroup label="Montajlı Mamuller (MNT-01)">
+                    {assemblyBoms.map((b) => (
+                      <option key={b.item.id} value={b.item.id}>
+                        {b.item.code} – {b.item.name} (Montaj)
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                <optgroup label="Direkt Mamuller (Enjeksiyon)">
+                  {directBoms.map((b) => (
+                    <option key={b.item.id} value={b.item.id}>
+                      {b.item.code} – {b.item.name} ({b.mold?.required_tonnage}T)
+                    </option>
+                  ))}
+                </optgroup>
               </select>
             </div>
 
             <div>
               <label className="mb-1.5 block text-xs font-medium text-zinc-700">
-                Enjeksiyon Presi (Makine)
+                Makine / Hat
               </label>
               <select
                 value={selectedMachineId}
@@ -335,8 +521,11 @@ export default function ProductionView({
               >
                 {machines.map((m) => (
                   <option key={m.id} value={m.id}>
-                    {m.code} ({m.specs?.tonnage}T) – Boş:{' '}
-                    {formatNumber(m.available_hours, 1)} saat
+                    {m.code} (
+                    {m.machine_type === 'ASSEMBLY_LINE'
+                      ? 'Montaj'
+                      : `${m.specs?.tonnage}T`}
+                    ) – Boş: {formatNumber(m.available_hours, 1)}s
                   </option>
                 ))}
               </select>
@@ -355,16 +544,15 @@ export default function ProductionView({
                 required
                 value={plannedQty}
                 onChange={(e) => setPlannedQty(e.target.value)}
-                placeholder="Örn: 8000"
                 className={`${INPUT_CLASS} tabular-nums`}
               />
             </div>
 
             <div className="rounded-md border border-zinc-200 bg-zinc-50 px-3.5 py-2.5">
               <div className="flex items-center justify-between text-[11px] font-medium text-zinc-500">
-                <span>Tahmini Üretim Süresi</span>
+                <span>Tahmini Toplam Süre</span>
                 <span className="font-mono text-zinc-700 tabular-nums">
-                  Min. {requiredTonnage}T
+                  {isAssemblyItem ? 'MNT-01' : `Min. ${requiredTonnage}T`}
                 </span>
               </div>
               <p className="mt-0.5 font-mono text-lg font-semibold text-zinc-950 tabular-nums">
@@ -373,13 +561,44 @@ export default function ProductionView({
               {selectedBom?.mold && (
                 <p className="text-[11px] text-zinc-500 tabular-nums">
                   <span className="font-mono">{selectedBom.mold.code}</span> ·{' '}
-                  {selectedBom.mold.cavity_count} göz ·{' '}
-                  {selectedBom.mold.cycle_time_sec} sn ·{' '}
                   {selectedBom.mold.setup_time_min} dk setup
+                  {purging.minutes > 0 && ` + ${purging.minutes} dk purging`}
                 </p>
               )}
             </div>
           </div>
+
+          {/* Sequence-Dependent Purging Alert */}
+          {purging.minutes > 0 && !hasLineMismatch && (
+            <div className="flex items-start gap-2 rounded-md border border-amber-200/80 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800">
+              <AlertCircle
+                strokeWidth={1.75}
+                className="mt-0.5 h-4 w-4 shrink-0 text-amber-600"
+              />
+              <div>
+                <p className="font-semibold">Sıra Bağımlı Temizlik (Purging) Süresi</p>
+                <p className="mt-0.5">{purging.note}</p>
+              </div>
+            </div>
+          )}
+
+          {/* Assembly / Press Mismatch Warning */}
+          {hasLineMismatch && (
+            <div className="flex items-start gap-2 rounded-md border border-red-200/80 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
+              <AlertCircle
+                strokeWidth={1.75}
+                className="mt-0.5 h-4 w-4 shrink-0 text-red-600"
+              />
+              <div>
+                <p className="font-semibold">Hat Uyumsuzluğu</p>
+                <p className="mt-0.5">
+                  {isAssemblyItem
+                    ? 'Montaj ürünleri yalnızca Montaj Hattına (MNT-01) atanabilir.'
+                    : 'Enjeksiyon parçaları montaj hattına atanamaz; uygun tonajda bir enjeksiyon presi seçin.'}
+                </p>
+              </div>
+            </div>
+          )}
 
           {/* Inline Tonnage Warning */}
           {hasTonnageWarning && (
@@ -403,18 +622,15 @@ export default function ProductionView({
 
           {/* Inline Capacity Warning */}
           {hasCapacityWarning && (
-            <div className="flex items-start gap-2 rounded-md border border-amber-200/80 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-700">
+            <div className="flex items-start gap-2 rounded-md border border-amber-200/80 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800">
               <AlertCircle
                 strokeWidth={1.75}
                 className="mt-0.5 h-4 w-4 shrink-0 text-amber-600"
               />
               <div>
-                <p className="font-semibold">Haftalık Kapasite Aşımı</p>
+                <p className="font-semibold">Kapasite Aşımı</p>
                 <p className="mt-0.5 tabular-nums">
-                  <span className="font-mono font-semibold">
-                    {selectedMachine.code}
-                  </span>{' '}
-                  makinesinde kalan boş süre{' '}
+                  {selectedMachine.code} boş kapasitesi{' '}
                   <strong>{formatNumber(selectedMachine.available_hours, 2)} saat</strong>;
                   bu iş emri{' '}
                   <strong>{formatNumber(estimatedHours, 2)} saat</strong> gerektiriyor.
@@ -427,7 +643,7 @@ export default function ProductionView({
           {bomPreview.length > 0 && (
             <div className="overflow-hidden rounded-md border border-zinc-200">
               <div className="border-b border-zinc-200 bg-zinc-50/80 px-3.5 py-2 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-                Malzeme İhtiyacı Ön İzleme (Fire Dahil)
+                Malzeme / Yarı Mamul İhtiyacı Ön İzleme
               </div>
               <table className="w-full text-left text-xs">
                 <tbody className="divide-y divide-zinc-100">

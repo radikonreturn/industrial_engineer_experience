@@ -48,13 +48,41 @@ def get_db() -> Generator[Session, None, None]:
 
 
 def ensure_schema_migrations() -> None:
-    """Apply idempotent SQLite column migrations for existing Phase 1/2 databases."""
+    """Apply idempotent SQLite column migrations for existing Phase 1-3 databases."""
+    migrations = {
+        "sales_orders": [
+            ("fulfilled_day", "INTEGER"),
+        ],
+        "machines": [
+            ("machine_type", "VARCHAR(30) DEFAULT 'INJECTION_PRESS' NOT NULL"),
+            ("base_capacity_hours", "FLOAT DEFAULT 160.0 NOT NULL"),
+            ("overtime_enabled", "BOOLEAN DEFAULT 0 NOT NULL"),
+            ("last_resin", "VARCHAR(50)"),
+            ("last_color", "VARCHAR(50)"),
+        ],
+        "purchase_orders": [
+            ("supplier_id", "INTEGER"),
+            ("delivery_day", "INTEGER"),
+            ("total_cost", "FLOAT"),
+        ],
+        "work_orders": [
+            ("purging_setup_min", "FLOAT DEFAULT 0.0 NOT NULL"),
+            ("purging_note", "VARCHAR(255)"),
+        ],
+        "simulation_state": [
+            ("total_days", "INTEGER DEFAULT 10 NOT NULL"),
+        ],
+    }
     with engine.begin() as conn:
-        cols = {
-            row[1]
-            for row in conn.execute(text("PRAGMA table_info(sales_orders)")).fetchall()
-        }
-        if cols and "fulfilled_day" not in cols:
-            conn.execute(
-                text("ALTER TABLE sales_orders ADD COLUMN fulfilled_day INTEGER")
-            )
+        for table_name, col_defs in migrations.items():
+            existing = {
+                row[1]
+                for row in conn.execute(text(f"PRAGMA table_info({table_name})")).fetchall()
+            }
+            if not existing:
+                continue
+            for col_name, col_sql in col_defs:
+                if col_name not in existing:
+                    conn.execute(
+                        text(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_sql}")
+                    )

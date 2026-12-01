@@ -30,8 +30,23 @@ class ItemType(str, enum.Enum):
     """Inventory item classification."""
 
     RAW_MATERIAL = "RAW_MATERIAL"
+    SEMI_FINISHED = "SEMI_FINISHED"
     FINISHED_GOOD = "FINISHED_GOOD"
     PACKAGING = "PACKAGING"
+
+
+class MachineType(str, enum.Enum):
+    """Production asset category."""
+
+    INJECTION_PRESS = "INJECTION_PRESS"
+    ASSEMBLY_LINE = "ASSEMBLY_LINE"
+
+
+class SupplierTier(str, enum.Enum):
+    """Supplier service level tier."""
+
+    STANDARD = "STANDARD"
+    EXPRESS = "EXPRESS"
 
 
 class MachineStatus(str, enum.Enum):
@@ -145,20 +160,43 @@ class BomItem(Base):
 
 
 class Machine(Base):
-    """Production asset with weekly capacity and sector-specific JSON specs."""
+    """Production asset with horizon capacity, overtime toggle, and sequence tracking."""
 
     __tablename__ = "machines"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     code: Mapped[str] = mapped_column(String(50), unique=True, nullable=False, index=True)
     name: Mapped[str] = mapped_column(String(150), nullable=False)
+    machine_type: Mapped[MachineType] = mapped_column(
+        SqlEnum(MachineType), nullable=False, default=MachineType.INJECTION_PRESS
+    )
     status: Mapped[MachineStatus] = mapped_column(
         SqlEnum(MachineStatus), nullable=False, default=MachineStatus.IDLE
     )
-    weekly_capacity_hours: Mapped[float] = mapped_column(Float, nullable=False, default=120.0)
+    base_capacity_hours: Mapped[float] = mapped_column(Float, nullable=False, default=160.0)
+    weekly_capacity_hours: Mapped[float] = mapped_column(Float, nullable=False, default=160.0)
+    overtime_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    last_resin: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    last_color: Mapped[str | None] = mapped_column(String(50), nullable=True)
     specs: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
 
     work_orders: Mapped[list[WorkOrder]] = relationship("WorkOrder", back_populates="machine")
+
+
+class Supplier(Base):
+    """Material supplier offering Standard or Express lead times, pricing, and MOQ multipliers."""
+
+    __tablename__ = "suppliers"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    code: Mapped[str] = mapped_column(String(50), unique=True, nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String(150), nullable=False)
+    tier: Mapped[SupplierTier] = mapped_column(
+        SqlEnum(SupplierTier), nullable=False, default=SupplierTier.STANDARD
+    )
+    lead_time_days: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
+    price_multiplier: Mapped[float] = mapped_column(Float, nullable=False, default=1.0)
+    moq_multiplier: Mapped[float] = mapped_column(Float, nullable=False, default=1.0)
 
 
 class Mold(Base):
@@ -211,18 +249,24 @@ class PurchaseOrder(Base):
     item_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("items.id", ondelete="RESTRICT"), nullable=False, index=True
     )
+    supplier_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("suppliers.id", ondelete="RESTRICT"), nullable=True, index=True
+    )
     quantity: Mapped[float] = mapped_column(Float, nullable=False)
-    lead_time_days: Mapped[int] = mapped_column(Integer, nullable=False, default=2)
+    lead_time_days: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
+    delivery_day: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    total_cost: Mapped[float | None] = mapped_column(Float, nullable=True)
     status: Mapped[PurchaseOrderStatus] = mapped_column(
         SqlEnum(PurchaseOrderStatus), nullable=False, default=PurchaseOrderStatus.ORDERED
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
 
     item: Mapped[Item] = relationship("Item")
+    supplier: Mapped[Supplier | None] = relationship("Supplier")
 
 
 class WorkOrder(Base):
-    """Production work order assigning a finished good and mold to a machine."""
+    """Production work order assigning a semi-finished or finished good to a machine."""
 
     __tablename__ = "work_orders"
 
@@ -239,6 +283,8 @@ class WorkOrder(Base):
     )
     planned_qty: Mapped[int] = mapped_column(Integer, nullable=False)
     estimated_hours: Mapped[float] = mapped_column(Float, nullable=False)
+    purging_setup_min: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    purging_note: Mapped[str | None] = mapped_column(String(255), nullable=True)
     status: Mapped[WorkOrderStatus] = mapped_column(
         SqlEnum(WorkOrderStatus), nullable=False, default=WorkOrderStatus.PLANNED
     )
@@ -303,6 +349,7 @@ class SimulationState(Base):
         String(50), nullable=False, default="plastic_injection"
     )
     current_day: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    total_days: Mapped[int] = mapped_column(Integer, nullable=False, default=10)
     status: Mapped[SimulationStatus] = mapped_column(
         SqlEnum(SimulationStatus), nullable=False, default=SimulationStatus.RUNNING
     )

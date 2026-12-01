@@ -1,4 +1,4 @@
-"""Core industrial engineering business logic, validations, and MRP operations."""
+"""Core industrial engineering business logic, validations, purging, MOQ, and MRP operations."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from app.models import (
     ItemType,
     Machine,
     MachineStatus,
+    MachineType,
     Mold,
     PurchaseOrder,
     PurchaseOrderStatus,
@@ -19,6 +20,7 @@ from app.models import (
     SalesOrderStatus,
     SimulationState,
     StockMovement,
+    Supplier,
     WorkOrder,
     WorkOrderStatus,
 )
@@ -33,16 +35,72 @@ from app.schemas import (
     PurchaseOrderRead,
     SalesOrderRead,
     StockMovementRead,
+    SupplierRead,
     WorkOrderCreate,
     WorkOrderRead,
 )
+from sectors import DEFAULT_SECTOR, get_sector_definition
+
+COLOR_TR = {
+    "BLACK": "Siyah",
+    "WHITE": "Beyaz",
+    "GRAY": "Gri",
+    "NATURAL": "Natürel",
+}
 
 
-def calculate_estimated_hours(planned_qty: int, mold: Mold) -> float:
-    """Compute production + setup hours rounded to 2 decimal places."""
+def calculate_estimated_hours(
+    planned_qty: int, mold: Mold, purging_setup_min: float = 0.0
+) -> float:
+    """Compute production + base setup + sequence purging hours rounded to 2 decimal places."""
     production_hours = ((planned_qty / mold.cavity_count) * mold.cycle_time_sec) / 3600.0
-    setup_hours = mold.setup_time_min / 60.0
+    setup_hours = (mold.setup_time_min + purging_setup_min) / 60.0
     return round(production_hours + setup_hours, 2)
+
+
+def calculate_purging_setup(
+    prev_resin: str | None,
+    prev_color: str | None,
+    new_resin: str | None,
+    new_color: str | None,
+) -> tuple[float, str | None]:
+    """
+    Compute sequence-dependent purging setup minutes when switching resin or color on a press.
+
+    Rules:
+    - First job on machine (no previous resin/color): 0 min
+    - Same resin & same color: 0 min
+    - Dark (BLACK) -> Light (WHITE): +90 min
+    - Different resin family (e.g., PA6 <-> PP): +60 min
+    - Other color switch (e.g., WHITE -> BLACK): +20 min
+    """
+    if not prev_resin and not prev_color:
+        return 0.0, None
+    if prev_resin == new_resin and prev_color == new_color:
+        return 0.0, None
+
+    if prev_color == "BLACK" and new_color == "WHITE":
+        return 90.0, "Siyah -> Beyaz geçişi: +90 dk temizlik (purging) süresi eklendi."
+
+    if prev_resin and new_resin and prev_resin != new_resin:
+        return (
+            60.0,
+            f"Hammadde değişimi ({prev_resin} -> {new_resin}): +60 dk temizlik süresi eklendi.",
+        )
+
+    if prev_color and new_color and prev_color != new_color:
+        p_tr = COLOR_TR.get(prev_color, prev_color)
+        n_tr = COLOR_TR.get(new_color, new_color)
+        return 20.0, f"Renk değişimi ({p_tr} -> {n_tr}): +20 dk temizlik süresi eklendi."
+
+    return 0.0, None
+
+
+def _get_overtime_bonus_hours(db: Session) -> float:
+    sim = db.scalars(select(SimulationState).limit(1)).first()
+    sector_key = sim.active_sector if sim else DEFAULT_SECTOR
+    sector_def = get_sector_definition(sector_key)
+    return float(sector_def.get("overtime_bonus_hours", 80.0))
 
 
 def serialize_item(item: Item) -> ItemRead:
@@ -81,6 +139,11 @@ def serialize_sales_order(so: SalesOrder) -> SalesOrderRead:
 
 def serialize_purchase_order(po: PurchaseOrder) -> PurchaseOrderRead:
     """Convert a PurchaseOrder ORM entity to its API schema."""
+    computed_total = (
+        po.total_cost
+        if po.total_cost is not None
+        else round(po.quantity * po.item.unit_cost, 2)
+    )
     return PurchaseOrderRead(
         id=po.id,
         po_no=po.po_no,
@@ -89,8 +152,14 @@ def serialize_purchase_order(po: PurchaseOrder) -> PurchaseOrderRead:
         item_name=po.item.name,
         item_unit=po.item.unit,
         item_unit_cost=po.item.unit_cost,
+        supplier_id=po.supplier_id,
+        supplier_code=po.supplier.code if po.supplier else None,
+        supplier_name=po.supplier.name if po.supplier else None,
+        supplier_tier=po.supplier.tier if po.supplier else None,
         quantity=round(po.quantity, 4),
         lead_time_days=po.lead_time_days,
+        delivery_day=po.delivery_day,
+        total_cost=round(computed_total, 2),
         status=po.status,
         created_at=po.created_at,
     )
@@ -104,15 +173,19 @@ def serialize_work_order(wo: WorkOrder) -> WorkOrderRead:
         item_id=wo.item_id,
         item_code=wo.item.code,
         item_name=wo.item.name,
+        item_type=wo.item.type,
         machine_id=wo.machine_id,
         machine_code=wo.machine.code,
         machine_name=wo.machine.name,
+        machine_type=wo.machine.machine_type,
         mold_id=wo.mold_id,
         mold_code=wo.mold.code,
         mold_name=wo.mold.name,
         mold_required_tonnage=wo.mold.required_tonnage,
         planned_qty=wo.planned_qty,
         estimated_hours=wo.estimated_hours,
+        purging_setup_min=round(wo.purging_setup_min, 1),
+        purging_note=wo.purging_note,
         status=wo.status,
         created_at=wo.created_at,
     )
@@ -146,70 +219,150 @@ def get_machine_allocated_hours(db: Session, machine_id: int) -> tuple[float, in
     return round(float(allocated_hours), 2), int(active_count)
 
 
+def _serialize_machine(db: Session, machine: Machine, overtime_bonus: float) -> MachineRead:
+    allocated, active_count = get_machine_allocated_hours(db, machine.id)
+    available = round(max(machine.weekly_capacity_hours - allocated, 0.0), 2)
+    utilization = (
+        round((allocated / machine.weekly_capacity_hours) * 100.0, 1)
+        if machine.weekly_capacity_hours > 0
+        else 0.0
+    )
+    base_hourly = float(machine.specs.get("hourly_cost", 400))
+    effective_hourly = round(base_hourly * (1.5 if machine.overtime_enabled else 1.0), 2)
+    return MachineRead(
+        id=machine.id,
+        code=machine.code,
+        name=machine.name,
+        machine_type=machine.machine_type,
+        status=machine.status,
+        base_capacity_hours=machine.base_capacity_hours,
+        weekly_capacity_hours=machine.weekly_capacity_hours,
+        overtime_enabled=machine.overtime_enabled,
+        overtime_bonus_hours=overtime_bonus,
+        effective_hourly_cost=effective_hourly,
+        last_resin=machine.last_resin,
+        last_color=machine.last_color,
+        specs=machine.specs,
+        allocated_hours=allocated,
+        available_hours=available,
+        utilization_pct=utilization,
+        active_work_orders_count=active_count,
+    )
+
+
 def list_machines_with_utilization(db: Session) -> list[MachineRead]:
-    """Fetch all machines with weekly capacity utilization metrics."""
+    """Fetch all machines with horizon capacity utilization and overtime details."""
     machines = db.scalars(select(Machine).order_by(Machine.code)).all()
-    results: list[MachineRead] = []
-    for machine in machines:
-        allocated, active_count = get_machine_allocated_hours(db, machine.id)
-        available = round(max(machine.weekly_capacity_hours - allocated, 0.0), 2)
-        utilization = (
-            round((allocated / machine.weekly_capacity_hours) * 100.0, 1)
-            if machine.weekly_capacity_hours > 0
-            else 0.0
+    overtime_bonus = _get_overtime_bonus_hours(db)
+    return [_serialize_machine(db, m, overtime_bonus) for m in machines]
+
+
+def toggle_machine_overtime(
+    db: Session, machine_id: int, overtime_enabled: bool
+) -> MachineRead:
+    """Enable or disable 3rd shift / overtime on a machine (+80h over 2 weeks at 1.5x cost)."""
+    machine = db.get(Machine, machine_id)
+    if machine is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Makine bulunamadı.",
         )
-        results.append(
-            MachineRead(
-                id=machine.id,
-                code=machine.code,
-                name=machine.name,
-                status=machine.status,
-                weekly_capacity_hours=machine.weekly_capacity_hours,
-                specs=machine.specs,
-                allocated_hours=allocated,
-                available_hours=available,
-                utilization_pct=utilization,
-                active_work_orders_count=active_count,
+
+    overtime_bonus = _get_overtime_bonus_hours(db)
+
+    if machine.overtime_enabled == overtime_enabled:
+        return _serialize_machine(db, machine, overtime_bonus)
+
+    if overtime_enabled:
+        machine.overtime_enabled = True
+        machine.weekly_capacity_hours = round(
+            machine.weekly_capacity_hours + overtime_bonus, 2
+        )
+    else:
+        allocated, _ = get_machine_allocated_hours(db, machine.id)
+        new_cap = max(0.0, round(machine.weekly_capacity_hours - overtime_bonus, 2))
+        if allocated > new_cap:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    f"{machine.code} üzerinde {allocated:.2f} saat aktif iş emri bulunduğu için "
+                    f"fazla mesai kapatılamaz (Normal kapasite: {new_cap:.2f} saat)."
+                ),
             )
-        )
-    return results
+        machine.overtime_enabled = False
+        machine.weekly_capacity_hours = new_cap
+
+    db.commit()
+    db.refresh(machine)
+    return _serialize_machine(db, machine, overtime_bonus)
+
+
+def list_suppliers(db: Session) -> list[SupplierRead]:
+    """Return all registered suppliers ordered by tier."""
+    suppliers = db.scalars(select(Supplier).order_by(Supplier.id)).all()
+    return [SupplierRead.model_validate(s) for s in suppliers]
 
 
 def list_boms_with_molds(db: Session) -> list[BomFinishedGoodRead]:
-    """Return all finished goods along with their primary mold and BOM lines."""
+    """Return all finished and semi-finished goods with nested multi-level BOMs and molds."""
     stmt = (
         select(Item)
-        .where(Item.type == ItemType.FINISHED_GOOD)
+        .where(Item.type.in_([ItemType.FINISHED_GOOD, ItemType.SEMI_FINISHED]))
         .options(
             joinedload(Item.molds),
             joinedload(Item.bom_components).joinedload(BomItem.component_item),
         )
         .order_by(Item.code)
     )
-    finished_goods = db.scalars(stmt).unique().all()
+    producible_items = db.scalars(stmt).unique().all()
+
+    # Pre-index BOM lines by parent_item_id for 2-level nested BOM rendering
+    bom_map: dict[int, list[BomItem]] = {
+        item.id: sorted(item.bom_components, key=lambda b: b.component_item.code)
+        for item in producible_items
+    }
+
+    def _serialize_bom_line(bom: BomItem, depth: int = 0) -> BomComponentRead:
+        sub_lines: list[BomComponentRead] = []
+        if depth < 2 and bom.component_item.type == ItemType.SEMI_FINISHED:
+            sub_lines = [
+                _serialize_bom_line(child, depth + 1)
+                for child in bom_map.get(bom.component_item_id, [])
+            ]
+        return BomComponentRead(
+            id=bom.id,
+            component_item_id=bom.component_item_id,
+            component_code=bom.component_item.code,
+            component_name=bom.component_item.name,
+            component_type=bom.component_item.type,
+            component_unit=bom.component_item.unit,
+            component_current_stock=round(bom.component_item.current_stock, 4),
+            component_safety_stock=round(bom.component_item.safety_stock, 4),
+            quantity_per_unit=bom.quantity_per_unit,
+            scrap_rate=bom.scrap_rate,
+            gross_quantity_per_unit=round(
+                bom.quantity_per_unit * (1.0 + bom.scrap_rate), 6
+            ),
+            sub_components=sub_lines,
+        )
+
+    # Order Finished Goods first (assembled first, then direct), then Semi-Finished Goods
+    ordered_items = sorted(
+        producible_items,
+        key=lambda i: (
+            0 if i.type == ItemType.FINISHED_GOOD else 1,
+            0 if (i.specs or {}).get("assembly_required") else 1,
+            i.code,
+        ),
+    )
 
     response: list[BomFinishedGoodRead] = []
-    for fg in finished_goods:
-        mold_read = MoldRead.model_validate(fg.molds[0]) if fg.molds else None
-        components = [
-            BomComponentRead(
-                id=bom.id,
-                component_item_id=bom.component_item_id,
-                component_code=bom.component_item.code,
-                component_name=bom.component_item.name,
-                component_type=bom.component_item.type,
-                component_unit=bom.component_item.unit,
-                component_current_stock=round(bom.component_item.current_stock, 4),
-                component_safety_stock=round(bom.component_item.safety_stock, 4),
-                quantity_per_unit=bom.quantity_per_unit,
-                scrap_rate=bom.scrap_rate,
-                gross_quantity_per_unit=round(bom.quantity_per_unit * (1.0 + bom.scrap_rate), 6),
-            )
-            for bom in sorted(fg.bom_components, key=lambda b: b.component_item.code)
-        ]
+    for prod in ordered_items:
+        mold_read = MoldRead.model_validate(prod.molds[0]) if prod.molds else None
+        components = [_serialize_bom_line(b) for b in bom_map.get(prod.id, [])]
         response.append(
             BomFinishedGoodRead(
-                item=serialize_item(fg),
+                item=serialize_item(prod),
                 mold=mold_read,
                 components=components,
             )
@@ -285,7 +438,7 @@ def _generate_next_code(db: Session, model_cls, column, prefix: str, start: int 
 
 
 def create_purchase_order(db: Session, payload: PurchaseOrderCreate) -> PurchaseOrderRead:
-    """Create a new purchase order for raw materials or packaging items."""
+    """Create a purchase order with supplier tier, MOQ validation, delivery day, and pricing."""
     item = db.get(Item, payload.item_id)
     if item is None:
         raise HTTPException(
@@ -293,18 +446,65 @@ def create_purchase_order(db: Session, payload: PurchaseOrderCreate) -> Purchase
             detail="Seçilen malzeme sistemde bulunamadı.",
         )
 
-    if item.type == ItemType.FINISHED_GOOD:
+    if item.type not in (ItemType.RAW_MATERIAL, ItemType.PACKAGING):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Satın alma yalnızca hammadde veya ambalaj için açılabilir. {item.code} bir mamuldür.",
+            detail=(
+                "Satın alma yalnızca hammadde veya ambalaj için açılabilir. "
+                f"{item.code} satın alma kalemi değildir."
+            ),
         )
+
+    # Resolve supplier (require supplier_id when suppliers exist in DB)
+    supplier: Supplier | None = None
+    if payload.supplier_id is not None:
+        supplier = db.get(Supplier, payload.supplier_id)
+        if supplier is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Seçilen tedarikçi sistemde bulunamadı.",
+            )
+    else:
+        default_supplier = db.scalars(select(Supplier).order_by(Supplier.id)).first()
+        if default_supplier is not None:
+            supplier = default_supplier
+
+    # MOQ validation
+    base_moq = float((item.specs or {}).get("moq", 0.0))
+    moq_multiplier = supplier.moq_multiplier if supplier else 1.0
+    effective_moq = round(base_moq * moq_multiplier, 2)
+    if effective_moq > 0 and payload.quantity + 1e-9 < effective_moq:
+        sup_label = supplier.name if supplier else "Standart Tedarikçi"
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                f"Minimum Sipariş Miktarı (MOQ) hatası: {item.code} ({item.name}) için "
+                f"{sup_label} ile en az {effective_moq:g} {item.unit} sipariş verilmelidir "
+                f"(Girilen: {payload.quantity:g} {item.unit})."
+            ),
+        )
+
+    sim = db.scalars(select(SimulationState).limit(1)).first()
+    current_day = sim.current_day if sim else 1
+
+    lead_time = (
+        supplier.lead_time_days
+        if supplier is not None
+        else (payload.lead_time_days or 2)
+    )
+    price_mult = supplier.price_multiplier if supplier is not None else 1.0
+    delivery_day = current_day + lead_time
+    total_cost = round(payload.quantity * item.unit_cost * price_mult, 2)
 
     po_no = _generate_next_code(db, PurchaseOrder, PurchaseOrder.po_no, "SAT", start=101)
     po = PurchaseOrder(
         po_no=po_no,
         item_id=item.id,
+        supplier_id=supplier.id if supplier else None,
         quantity=round(payload.quantity, 4),
-        lead_time_days=payload.lead_time_days,
+        lead_time_days=lead_time,
+        delivery_day=delivery_day,
+        total_cost=total_cost,
         status=PurchaseOrderStatus.ORDERED,
     )
     db.add(po)
@@ -312,7 +512,7 @@ def create_purchase_order(db: Session, payload: PurchaseOrderCreate) -> Purchase
 
     po_loaded = db.scalars(
         select(PurchaseOrder)
-        .options(joinedload(PurchaseOrder.item))
+        .options(joinedload(PurchaseOrder.item), joinedload(PurchaseOrder.supplier))
         .where(PurchaseOrder.id == po.id)
     ).one()
     return serialize_purchase_order(po_loaded)
@@ -322,7 +522,7 @@ def receive_purchase_order(db: Session, po_id: int) -> PurchaseOrderRead:
     """Transition an ORDERED purchase order to RECEIVED and increment item stock."""
     po = db.scalars(
         select(PurchaseOrder)
-        .options(joinedload(PurchaseOrder.item))
+        .options(joinedload(PurchaseOrder.item), joinedload(PurchaseOrder.supplier))
         .where(PurchaseOrder.id == po_id)
     ).first()
     if po is None:
@@ -358,7 +558,7 @@ def receive_purchase_order(db: Session, po_id: int) -> PurchaseOrderRead:
 
 
 def fulfill_sales_order(db: Session, so_id: int) -> SalesOrderRead:
-    """Ship finished goods for an open sales order if sufficient stock exists."""
+    """Ship finished goods for an open/late sales order if sufficient stock exists."""
     so = db.scalars(
         select(SalesOrder)
         .options(joinedload(SalesOrder.item))
@@ -411,17 +611,20 @@ def fulfill_sales_order(db: Session, so_id: int) -> SalesOrderRead:
 
 
 def create_work_order(db: Session, payload: WorkOrderCreate) -> WorkOrderRead:
-    """Validate tonnage & weekly capacity constraints, compute hours, and create a WO."""
+    """Validate machine type, tonnage, sequence purging, & horizon capacity, then create a WO."""
     item = db.get(Item, payload.item_id)
     if item is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Seçilen ürün bulunamadı.",
         )
-    if item.type != ItemType.FINISHED_GOOD:
+    if item.type not in (ItemType.FINISHED_GOOD, ItemType.SEMI_FINISHED):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"İş emri yalnızca mamul (FINISHED_GOOD) ürünler için açılabilir. {item.code} uygun değil.",
+            detail=(
+                "İş emri yalnızca mamul veya yarı mamul ürünler için açılabilir. "
+                f"{item.code} uygun değil."
+            ),
         )
 
     machine = db.get(Machine, payload.machine_id)
@@ -441,45 +644,94 @@ def create_work_order(db: Session, payload: WorkOrderCreate) -> WorkOrderRead:
         if mold is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail="Seçilen kalıp bulunamadı.",
+                detail="Seçilen kalıp/fikstür bulunamadı.",
             )
         if mold.finished_good_id != item.id:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"Kalıp uyumsuzluğu: {mold.code} kalıbı {item.code} mamulüne ait değil.",
+                detail=f"Kalıp uyumsuzluğu: {mold.code} kalıbı {item.code} ürününe ait değil.",
             )
     else:
         mold = db.scalars(select(Mold).where(Mold.finished_good_id == item.id)).first()
         if mold is None:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
-                detail=f"{item.code} mamulü için tanımlı bir enjeksiyon kalıbı bulunamadı.",
+                detail=f"{item.code} ürünü için tanımlı bir kalıp/fikstür bulunamadı.",
             )
 
-    # Validation 1: Tonnage Constraint
-    machine_tonnage = int(machine.specs.get("tonnage", 0))
-    if machine_tonnage < mold.required_tonnage:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=(
-                f"Tonaj uyumsuzluğu: Seçilen kalıp en az {mold.required_tonnage}T pres gerektiriyor, "
-                f"{machine.code} ({machine_tonnage}T) uygun değil."
-            ),
+    is_assembly_item = bool((item.specs or {}).get("assembly_required", False))
+
+    # Validation 1: Machine type & Tonnage constraint
+    if is_assembly_item:
+        if machine.machine_type != MachineType.ASSEMBLY_LINE:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    f"Hat uyumsuzluğu: {item.code} ({item.name}) bir montaj ürünüdür; "
+                    f"yalnızca Montaj Hattına (MNT-01) atanabilir, {machine.code} uygun değil."
+                ),
+            )
+    else:
+        if machine.machine_type == MachineType.ASSEMBLY_LINE:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    f"Hat uyumsuzluğu: {item.code} enjeksiyon presi gerektirir; "
+                    f"montaj hattına ({machine.code}) atanamaz."
+                ),
+            )
+        machine_tonnage = int(machine.specs.get("tonnage", 0))
+        if machine_tonnage < mold.required_tonnage:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=(
+                    f"Tonaj uyumsuzluğu: Seçilen kalıp en az {mold.required_tonnage}T pres gerektiriyor, "
+                    f"{machine.code} ({machine_tonnage}T) uygun değil."
+                ),
+            )
+
+    # Validation 2: Sequence-Dependent Setup (Purging) on Injection Presses
+    purging_min = 0.0
+    purging_note: str | None = None
+    new_resin = (item.specs or {}).get("resin_type")
+    new_color = (item.specs or {}).get("color")
+
+    if machine.machine_type == MachineType.INJECTION_PRESS:
+        last_wo = db.scalars(
+            select(WorkOrder)
+            .options(joinedload(WorkOrder.item))
+            .where(WorkOrder.machine_id == machine.id)
+            .order_by(WorkOrder.id.desc())
+            .limit(1)
+        ).first()
+        prev_resin = (
+            (last_wo.item.specs or {}).get("resin_type")
+            if last_wo is not None
+            else machine.last_resin
+        )
+        prev_color = (
+            (last_wo.item.specs or {}).get("color")
+            if last_wo is not None
+            else machine.last_color
+        )
+        purging_min, purging_note = calculate_purging_setup(
+            prev_resin, prev_color, new_resin, new_color
         )
 
-    # Validation 2: Automatic Production Time Calculation
-    estimated_hours = calculate_estimated_hours(payload.planned_qty, mold)
+    # Validation 3: Automatic Production + Setup + Purging Time Calculation
+    estimated_hours = calculate_estimated_hours(payload.planned_qty, mold, purging_min)
 
-    # Validation 3: Weekly Machine Capacity Check
+    # Validation 4: Horizon Machine Capacity Check
     allocated_hours, _ = get_machine_allocated_hours(db, machine.id)
     available_hours = round(machine.weekly_capacity_hours - allocated_hours, 2)
     if round(allocated_hours + estimated_hours, 2) > machine.weekly_capacity_hours:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=(
-                f"Kapasite aşımı: {machine.code} makinesinde kalan haftalık kapasite {available_hours:.2f} saat, "
+                f"Kapasite aşımı: {machine.code} makinesinde kalan kapasite {available_hours:.2f} saat, "
                 f"ancak bu iş emri için {estimated_hours:.2f} saat gerekiyor "
-                f"(Haftalık kapasite: {machine.weekly_capacity_hours:.2f} saat)."
+                f"(Toplam kapasite: {machine.weekly_capacity_hours:.2f} saat). "
+                "Gerekirse fazla mesai (3. vardiya) açabilir veya başka bir prese atayabilirsiniz."
             ),
         )
 
@@ -491,8 +743,16 @@ def create_work_order(db: Session, payload: WorkOrderCreate) -> WorkOrderRead:
         mold_id=mold.id,
         planned_qty=payload.planned_qty,
         estimated_hours=estimated_hours,
+        purging_setup_min=purging_min,
+        purging_note=purging_note,
         status=WorkOrderStatus.PLANNED,
     )
+    if machine.machine_type == MachineType.INJECTION_PRESS:
+        if new_resin:
+            machine.last_resin = new_resin
+        if new_color:
+            machine.last_color = new_color
+
     db.add(wo)
     db.commit()
 
@@ -511,7 +771,7 @@ def create_work_order(db: Session, payload: WorkOrderCreate) -> WorkOrderRead:
 def update_work_order_status(
     db: Session, wo_id: int, target_status: WorkOrderStatus
 ) -> WorkOrderRead:
-    """Handle Work Order lifecycle transitions with atomic MRP consumption on completion."""
+    """Handle Work Order lifecycle transitions with atomic multi-level MRP consumption."""
     wo = db.scalars(
         select(WorkOrder)
         .options(
@@ -567,7 +827,7 @@ def update_work_order_status(
                 detail=f"{wo.item.code} ürünü için tanımlı ürün ağacı (BOM) bulunamadı.",
             )
 
-        # Phase 1: Verify stock sufficiency for ALL BOM components before mutating anything
+        # Phase 1: Verify stock sufficiency for ALL BOM components (raw, packaging, AND semi-finished)
         consumption_plan: list[tuple[Item, float]] = []
         shortages: list[str] = []
 
@@ -578,11 +838,16 @@ def update_work_order_status(
             )
             if component.current_stock + 1e-9 < required_qty:
                 deficit = round(required_qty - component.current_stock, 2)
+                semi_hint = (
+                    " [Önce enjeksiyon preslerinde bu yarı mamulü üretmelisiniz]"
+                    if component.type == ItemType.SEMI_FINISHED
+                    else ""
+                )
                 shortages.append(
                     f"{component.code} ({component.name}): "
                     f"Gerekli {required_qty:.2f} {component.unit}, "
                     f"Mevcut {component.current_stock:.2f} {component.unit}, "
-                    f"Eksik {deficit:.2f} {component.unit}"
+                    f"Eksik {deficit:.2f} {component.unit}{semi_hint}"
                 )
             consumption_plan.append((component, required_qty))
 
@@ -591,12 +856,12 @@ def update_work_order_status(
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=(
-                    f"Yetersiz hammadde/ambalaj stoğu nedeniyle {wo.wo_no} tamamlanamadı: "
+                    f"Yetersiz bileşen/yarı mamul stoğu nedeniyle {wo.wo_no} tamamlanamadı: "
                     f"{missing_summary}"
                 ),
             )
 
-        # Phase 2: Execute all deductions, finished good receipt, and audit logs atomically
+        # Phase 2: Execute all deductions, output receipt, and audit logs atomically
         try:
             for component, required_qty in consumption_plan:
                 component.current_stock = round(component.current_stock - required_qty, 4)
@@ -620,7 +885,6 @@ def update_work_order_status(
             )
             wo.status = WorkOrderStatus.COMPLETED
 
-            # Reset machine status to IDLE if no other IN_PROGRESS work orders remain on it
             other_running = (
                 db.scalar(
                     select(func.count(WorkOrder.id)).where(

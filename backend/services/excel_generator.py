@@ -21,6 +21,7 @@ from app.models import (
     Item,
     ItemType,
     Machine,
+    MachineType,
     Mold,
     SalesOrder,
     SalesOrderStatus,
@@ -63,6 +64,7 @@ UNLOCKED = Protection(locked=False)
 
 ITEM_TYPE_TR = {
     ItemType.RAW_MATERIAL: "Hammadde",
+    ItemType.SEMI_FINISHED: "Yarı Mamul",
     ItemType.FINISHED_GOOD: "Mamul",
     ItemType.PACKAGING: "Ambalaj",
 }
@@ -98,12 +100,39 @@ def _style_table_header(ws: Worksheet, row: int, headers: list[str]) -> None:
         cell.protection = LOCKED
 
 
-def _select_suitable_machine(machines: list[Machine], required_tonnage: int) -> Machine:
-    """Return the machine with the lowest tonnage meeting or exceeding required_tonnage."""
-    eligible = [m for m in machines if int(m.specs.get("tonnage", 0)) >= required_tonnage]
+def _select_suitable_machine(
+    machines: list[Machine], required_tonnage: int, is_assembly: bool = False
+) -> Machine:
+    """Return the most appropriate press or assembly line for a producible item."""
+    if is_assembly:
+        assembly_lines = [m for m in machines if m.machine_type == MachineType.ASSEMBLY_LINE]
+        if assembly_lines:
+            return assembly_lines[0]
+    presses = [m for m in machines if m.machine_type == MachineType.INJECTION_PRESS] or machines
+    eligible = [m for m in presses if int(m.specs.get("tonnage", 0)) >= required_tonnage]
     if eligible:
-        return sorted(eligible, key=lambda m: int(m.specs.get("tonnage", 0)))[0]
-    return sorted(machines, key=lambda m: int(m.specs.get("tonnage", 0)), reverse=True)[0]
+        return sorted(eligible, key=lambda m: (int(m.specs.get("tonnage", 0)), m.code))[0]
+    return sorted(presses, key=lambda m: int(m.specs.get("tonnage", 0)), reverse=True)[0]
+
+
+def _explode_multilevel_bom(
+    item_id: int,
+    qty: float,
+    bom_by_parent: dict[int, list[BomItem]],
+    acc: dict[int, float],
+    depth: int = 0,
+) -> None:
+    """Recursively explode multi-level BOMs (FINISHED_GOOD -> SEMI_FINISHED -> RAW_MATERIAL)."""
+    if depth > 5:
+        return
+    for bom in bom_by_parent.get(item_id, []):
+        gross = bom.quantity_per_unit * (1.0 + bom.scrap_rate) * qty
+        if bom.component_item.type in (ItemType.RAW_MATERIAL, ItemType.PACKAGING):
+            acc[bom.component_item_id] = acc.get(bom.component_item_id, 0.0) + gross
+        else:
+            _explode_multilevel_bom(
+                bom.component_item_id, gross, bom_by_parent, acc, depth + 1
+            )
 
 
 def _build_instructions_sheet(ws: Worksheet) -> None:
@@ -431,7 +460,8 @@ def generate_planning_template(db: Session) -> tuple[BytesIO, ExcelSubmission]:
     type_priority = {
         ItemType.RAW_MATERIAL: 0,
         ItemType.PACKAGING: 1,
-        ItemType.FINISHED_GOOD: 2,
+        ItemType.SEMI_FINISHED: 2,
+        ItemType.FINISHED_GOOD: 3,
     }
     all_items_sorted = sorted(all_items, key=lambda i: (type_priority.get(i.type, 9), i.code))
 
@@ -504,22 +534,21 @@ def generate_planning_template(db: Session) -> tuple[BytesIO, ExcelSubmission]:
         ],
     )
 
-    # Pre-index BOM lines by parent finished good
+    # Pre-index BOM lines by parent finished/semi-finished good and explode recursively
     bom_by_parent: dict[int, list[BomItem]] = {}
     for b in bom_items:
         bom_by_parent.setdefault(b.parent_item_id, []).append(b)
+
+    total_gross_by_material: dict[int, float] = {}
+    for so in sales_orders:
+        _explode_multilevel_bom(so.item_id, float(so.quantity), bom_by_parent, total_gross_by_material)
 
     for idx, material in enumerate(mrp_items):
         row = 4 + idx
         ws_mrp.row_dimensions[row].height = 22
 
-        # Compute exact ground-truth gross requirement across all open sales orders
-        gross_req = 0.0
-        for so in sales_orders:
-            for bom in bom_by_parent.get(so.item_id, []):
-                if bom.component_item_id == material.id:
-                    gross_req += bom.quantity_per_unit * (1.0 + bom.scrap_rate) * so.quantity
-        gross_req = round(gross_req, 4)
+        # Exact multi-level exploded gross requirement across all open sales orders
+        gross_req = round(total_gross_by_material.get(material.id, 0.0), 4)
         net_po = round(max(0.0, gross_req + material.safety_stock - material.current_stock), 4)
 
         readonly_vals = [
@@ -618,7 +647,10 @@ def generate_planning_template(db: Session) -> tuple[BytesIO, ExcelSubmission]:
         ws_cap.row_dimensions[row].height = 22
 
         mold = mold_by_fg_id[so.item_id]
-        suitable_machine = _select_suitable_machine(machines, mold.required_tonnage)
+        is_assembly = bool((so.item.specs or {}).get("assembly_required", False))
+        suitable_machine = _select_suitable_machine(
+            machines, mold.required_tonnage, is_assembly=is_assembly
+        )
         est_hours = calculate_estimated_hours(so.quantity, mold)
         utilization_ratio = round(est_hours / suitable_machine.weekly_capacity_hours, 6)
         capacity_status = (

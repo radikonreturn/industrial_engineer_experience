@@ -55,7 +55,8 @@ export default function ScorecardView({
   const isCompleted = simulation.status === 'COMPLETED';
   const report = isCompleted ? simulation.scorecard : simulation.live_preview;
   const activeCrises = simulation.active_crises || [];
-  const days = [1, 2, 3, 4, 5];
+  const totalDays = simulation.max_days || 10;
+  const days = Array.from({ length: totalDays }, (_, i) => i + 1);
 
   return (
     <div className="space-y-5">

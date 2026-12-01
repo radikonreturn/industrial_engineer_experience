@@ -6,9 +6,17 @@ import { Card } from '../components/ui';
 const FILTER_OPTIONS = [
   { id: 'ALL', label: 'Tümü' },
   { id: 'RAW_MATERIAL', label: 'Hammadde' },
+  { id: 'SEMI_FINISHED', label: 'Yarı Mamul' },
   { id: 'FINISHED_GOOD', label: 'Mamul' },
   { id: 'PACKAGING', label: 'Ambalaj' },
 ];
+
+const COLOR_LABELS = {
+  BLACK: { label: 'Siyah', dot: 'bg-zinc-900' },
+  WHITE: { label: 'Beyaz', dot: 'bg-white border border-zinc-400' },
+  GRAY: { label: 'Gri', dot: 'bg-zinc-400' },
+  NATURAL: { label: 'Natürel', dot: 'bg-zinc-200 border border-zinc-300' },
+};
 
 function formatNumber(val, decimals = 2) {
   return Number(val).toLocaleString('tr-TR', {
@@ -52,7 +60,7 @@ export default function InventoryView({ items }) {
       {/* Toolbar: Segmented Control + Search + Inline Summary */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-wrap items-center gap-3">
-          <div className="inline-flex rounded-md bg-zinc-100 p-0.5">
+          <div className="inline-flex flex-wrap rounded-md bg-zinc-100 p-0.5">
             {FILTER_OPTIONS.map((opt) => {
               const active = selectedType === opt.id;
               return (
@@ -60,7 +68,7 @@ export default function InventoryView({ items }) {
                   key={opt.id}
                   type="button"
                   onClick={() => setSelectedType(opt.id)}
-                  className={`rounded-[5px] px-3 py-1.5 text-xs font-medium transition-colors ${
+                  className={`rounded-[5px] px-2.5 py-1.5 text-xs font-medium transition-colors ${
                     active
                       ? 'bg-white text-zinc-950 shadow-2xs'
                       : 'text-zinc-600 hover:text-zinc-950'
@@ -107,10 +115,11 @@ export default function InventoryView({ items }) {
                 <th className="px-4 py-2.5">SKU</th>
                 <th className="px-4 py-2.5">Malzeme Adı</th>
                 <th className="px-4 py-2.5">Tür</th>
+                <th className="px-4 py-2.5">Reçine / Renk</th>
                 <th className="px-4 py-2.5 text-right">Mevcut Stok</th>
-                <th className="px-4 py-2.5 text-right">Emniyet Stoğu</th>
+                <th className="px-4 py-2.5 text-right">Emniyet</th>
+                <th className="px-4 py-2.5 text-right">MOQ</th>
                 <th className="px-4 py-2.5 text-right">Birim Maliyet</th>
-                <th className="px-4 py-2.5 text-right">Stok Değeri</th>
                 <th className="px-4 py-2.5 text-center">Durum</th>
               </tr>
             </thead>
@@ -118,7 +127,7 @@ export default function InventoryView({ items }) {
               {filteredItems.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={8}
+                    colSpan={9}
                     className="px-4 py-8 text-center text-xs text-zinc-500"
                   >
                     Filtreye uygun stok kalemi bulunamadı.
@@ -127,7 +136,10 @@ export default function InventoryView({ items }) {
               ) : (
                 filteredItems.map((item) => {
                   const isCritical = item.current_stock < item.safety_stock;
-                  const stockValue = item.current_stock * item.unit_cost;
+                  const specs = item.specs || {};
+                  const colorInfo = specs.color ? COLOR_LABELS[specs.color] : null;
+                  const moq = specs.moq;
+
                   return (
                     <tr
                       key={item.id}
@@ -141,6 +153,31 @@ export default function InventoryView({ items }) {
                       </td>
                       <td className="px-4 py-2.5">
                         <StatusBadge value={item.type} />
+                      </td>
+                      <td className="px-4 py-2.5">
+                        {specs.resin_type || colorInfo ? (
+                          <div className="inline-flex items-center gap-1.5 text-xs text-zinc-600">
+                            {specs.resin_type && (
+                              <span className="rounded border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 font-mono text-[11px] font-medium text-zinc-800">
+                                {specs.resin_type}
+                              </span>
+                            )}
+                            {colorInfo && (
+                              <span className="inline-flex items-center gap-1 text-[11px] text-zinc-600">
+                                <span
+                                  className={`h-2 w-2 rounded-full ${colorInfo.dot}`}
+                                />
+                                {colorInfo.label}
+                              </span>
+                            )}
+                          </div>
+                        ) : specs.assembly_required ? (
+                          <span className="font-mono text-[11px] text-zinc-500">
+                            Montaj Seti
+                          </span>
+                        ) : (
+                          <span className="text-xs text-zinc-400">—</span>
+                        )}
                       </td>
                       <td className="px-4 py-2.5 text-right tabular-nums">
                         <span
@@ -156,12 +193,12 @@ export default function InventoryView({ items }) {
                         {formatNumber(item.safety_stock, 2)}{' '}
                         <span className="text-xs text-zinc-400">{item.unit}</span>
                       </td>
+                      <td className="px-4 py-2.5 text-right font-mono text-xs text-zinc-600 tabular-nums">
+                        {moq ? `${formatNumber(moq, 0)} ${item.unit}` : '—'}
+                      </td>
                       <td className="px-4 py-2.5 text-right text-zinc-700 tabular-nums">
                         ₺{formatNumber(item.unit_cost, 2)}
                         <span className="text-xs text-zinc-400">/{item.unit}</span>
-                      </td>
-                      <td className="px-4 py-2.5 text-right font-medium text-zinc-900 tabular-nums">
-                        ₺{formatNumber(stockValue, 2)}
                       </td>
                       <td className="px-4 py-2.5 text-center">
                         {isCritical ? (

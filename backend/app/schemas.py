@@ -13,9 +13,11 @@ from app.models import (
     ExcelSubmissionStatus,
     ItemType,
     MachineStatus,
+    MachineType,
     PurchaseOrderStatus,
     SalesOrderStatus,
     SimulationStatus,
+    SupplierTier,
     WorkOrderStatus,
 )
 
@@ -53,7 +55,7 @@ class MoldRead(BaseModel):
 
 
 class BomComponentRead(BaseModel):
-    """Single BOM line item with resolved component details."""
+    """Single BOM line item with resolved component details and optional nested sub-BOM."""
 
     id: int
     component_item_id: int
@@ -66,31 +68,59 @@ class BomComponentRead(BaseModel):
     quantity_per_unit: float
     scrap_rate: float
     gross_quantity_per_unit: float
+    sub_components: list[BomComponentRead] = []
 
 
 class BomFinishedGoodRead(BaseModel):
-    """Finished good paired with its mold(s) and BOM lines."""
+    """Finished or semi-finished good paired with its mold/fixture and BOM lines."""
 
     item: ItemRead
     mold: MoldRead | None
     components: list[BomComponentRead]
 
 
+class MachineOvertimeUpdate(BaseModel):
+    """Request payload for toggling machine 3rd shift / overtime capacity."""
+
+    overtime_enabled: bool
+
+
 class MachineRead(BaseModel):
-    """Machine details enriched with weekly allocated hours and utilization percentage."""
+    """Machine details enriched with capacity, overtime, resin/color sequence, and utilization."""
 
     model_config = ConfigDict(from_attributes=True)
 
     id: int
     code: str
     name: str
+    machine_type: MachineType
     status: MachineStatus
+    base_capacity_hours: float
     weekly_capacity_hours: float
+    overtime_enabled: bool
+    overtime_bonus_hours: float = 80.0
+    effective_hourly_cost: float = 0.0
+    last_resin: str | None = None
+    last_color: str | None = None
     specs: dict[str, Any]
     allocated_hours: float
     available_hours: float
     utilization_pct: float
     active_work_orders_count: int
+
+
+class SupplierRead(BaseModel):
+    """Serialized supplier tier definition."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    code: str
+    name: str
+    tier: SupplierTier
+    lead_time_days: int
+    price_multiplier: float
+    moq_multiplier: float
 
 
 class SalesOrderRead(BaseModel):
@@ -111,15 +141,16 @@ class SalesOrderRead(BaseModel):
 
 
 class PurchaseOrderCreate(BaseModel):
-    """Request payload for creating a purchase order."""
+    """Request payload for creating a purchase order with supplier & MOQ validation."""
 
     item_id: int
-    quantity: float = Field(..., gt=0, description="Quantity to order (must be positive).")
-    lead_time_days: int = Field(default=2, ge=1, le=30, description="Supplier lead time in days.")
+    supplier_id: int | None = None
+    quantity: float = Field(..., gt=0, description="Quantity to order (must meet supplier MOQ).")
+    lead_time_days: int | None = Field(default=None, ge=1, le=30)
 
 
 class PurchaseOrderRead(BaseModel):
-    """Serialized purchase order with item metadata."""
+    """Serialized purchase order with item and supplier metadata."""
 
     id: int
     po_no: str
@@ -128,8 +159,14 @@ class PurchaseOrderRead(BaseModel):
     item_name: str
     item_unit: str
     item_unit_cost: float
+    supplier_id: int | None = None
+    supplier_code: str | None = None
+    supplier_name: str | None = None
+    supplier_tier: SupplierTier | None = None
     quantity: float
     lead_time_days: int
+    delivery_day: int | None = None
+    total_cost: float
     status: PurchaseOrderStatus
     created_at: datetime
 
@@ -150,22 +187,26 @@ class WorkOrderStatusUpdate(BaseModel):
 
 
 class WorkOrderRead(BaseModel):
-    """Serialized work order with item, machine, and mold metadata."""
+    """Serialized work order with item, machine, mold, and sequence purging metadata."""
 
     id: int
     wo_no: str
     item_id: int
     item_code: str
     item_name: str
+    item_type: ItemType
     machine_id: int
     machine_code: str
     machine_name: str
+    machine_type: MachineType
     mold_id: int
     mold_code: str
     mold_name: str
     mold_required_tonnage: int
     planned_qty: int
     estimated_hours: float
+    purging_setup_min: float = 0.0
+    purging_note: str | None = None
     status: WorkOrderStatus
     created_at: datetime
 

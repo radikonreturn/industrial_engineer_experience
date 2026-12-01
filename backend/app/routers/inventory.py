@@ -6,11 +6,19 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import Item, ItemType
-from app.schemas import BomFinishedGoodRead, ItemRead, MachineRead
+from app.schemas import (
+    BomFinishedGoodRead,
+    ItemRead,
+    MachineOvertimeUpdate,
+    MachineRead,
+    SupplierRead,
+)
 from app.services import (
     list_boms_with_molds,
     list_machines_with_utilization,
+    list_suppliers,
     serialize_item,
+    toggle_machine_overtime,
 )
 
 router = APIRouter(tags=["Inventory, BOM & Machines"])
@@ -37,5 +45,21 @@ def list_boms(db: Session = Depends(get_db)) -> list[BomFinishedGoodRead]:
 
 @router.get("/machines", response_model=list[MachineRead])
 def list_machines(db: Session = Depends(get_db)) -> list[MachineRead]:
-    """Return machines with calculated allocated hours and utilization percentage."""
+    """Return machines with calculated allocated hours, overtime, and utilization percentage."""
     return list_machines_with_utilization(db)
+
+
+@router.patch("/machines/{machine_id}/overtime", response_model=MachineRead)
+def patch_machine_overtime(
+    machine_id: int,
+    payload: MachineOvertimeUpdate,
+    db: Session = Depends(get_db),
+) -> MachineRead:
+    """Enable or disable 3rd shift / overtime capacity on a machine."""
+    return toggle_machine_overtime(db, machine_id, payload.overtime_enabled)
+
+
+@router.get("/suppliers", response_model=list[SupplierRead])
+def get_suppliers(db: Session = Depends(get_db)) -> list[SupplierRead]:
+    """Return registered Standard and Express suppliers."""
+    return list_suppliers(db)

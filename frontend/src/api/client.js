@@ -37,6 +37,13 @@ export const erpApi = {
 
   getBoms: () => api.get('/boms').then((r) => r.data),
   getMachines: () => api.get('/machines').then((r) => r.data),
+  toggleMachineOvertime: (machineId, overtimeEnabled) =>
+    api
+      .patch(`/machines/${machineId}/overtime`, {
+        overtime_enabled: overtimeEnabled,
+      })
+      .then((r) => r.data),
+  getSuppliers: () => api.get('/suppliers').then((r) => r.data),
 
   getSalesOrders: () => api.get('/sales-orders').then((r) => r.data),
   fulfillSalesOrder: (orderId) =>

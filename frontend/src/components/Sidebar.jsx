@@ -19,7 +19,7 @@ export const NAV_ITEMS = [
   { id: 'scorecard', label: 'Fabrika Karnesi', icon: BarChart3 },
 ];
 
-export default function Sidebar({ activeTab, onSelectTab, sectorName }) {
+export default function Sidebar({ activeTab, onSelectTab, sectorName, maxDays }) {
   return (
     <aside className="fixed inset-y-0 left-0 z-30 flex w-60 flex-col border-r border-zinc-200 bg-white">
       {/* Text-only brand header */}
@@ -69,7 +69,9 @@ export default function Sidebar({ activeTab, onSelectTab, sectorName }) {
           {sectorName || 'Plastik Enjeksiyon'}
         </p>
         <p className="mt-0.5 font-mono text-[11px] text-zinc-400 tabular-nums">
-          3 Vardiya · 120 saat / hafta
+          {maxDays === 10
+            ? '2 Vardiya · 160s (10 Gün)'
+            : '3 Vardiya · 120s (5 Gün)'}
         </p>
       </div>
     </aside>

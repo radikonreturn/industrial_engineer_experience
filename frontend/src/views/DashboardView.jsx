@@ -113,8 +113,8 @@ export default function DashboardView({
       <div className="flex flex-col justify-between gap-4 rounded-lg border border-zinc-200 border-l-2 border-l-zinc-900 bg-white px-5 py-4 lg:flex-row lg:items-center">
         <div className="space-y-1">
           <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
-            {simulation?.sector_name || 'Plastik Enjeksiyon'} · Hafta 1 Görevi (Gün{' '}
-            {simulation?.current_day ?? 1} / 5)
+            {simulation?.sector_name || 'Plastik Enjeksiyon'} · Planlama Görevi (Gün{' '}
+            {simulation?.current_day ?? 1} / {simulation?.max_days ?? 10})
           </p>
           <p className="max-w-3xl text-sm leading-relaxed text-zinc-700">
             {simulation?.mission_summary ||
