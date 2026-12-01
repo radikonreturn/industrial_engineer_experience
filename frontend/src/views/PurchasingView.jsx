@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { ShoppingCart, PackageCheck, PlusCircle, CheckCircle2 } from 'lucide-react';
+import { Plus, PackageCheck, Check } from 'lucide-react';
 import StatusBadge from '../components/StatusBadge';
+import { Button, Card, INPUT_CLASS, SectionHeader } from '../components/ui';
 
 function formatNumber(val, decimals = 2) {
   return Number(val).toLocaleString('tr-TR', {
@@ -36,9 +37,12 @@ export default function PurchasingView({
   const [submitting, setSubmitting] = useState(false);
   const [receivingId, setReceivingId] = useState(null);
 
-  const effectiveItemId = itemId || (purchasableItems[0] ? String(purchasableItems[0].id) : '');
+  const effectiveItemId =
+    itemId || (purchasableItems[0] ? String(purchasableItems[0].id) : '');
   const selectedItem = useMemo(
-    () => purchasableItems.find((i) => String(i.id) === String(effectiveItemId)) || null,
+    () =>
+      purchasableItems.find((i) => String(i.id) === String(effectiveItemId)) ||
+      null,
     [purchasableItems, effectiveItemId]
   );
 
@@ -79,198 +83,198 @@ export default function PurchasingView({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-          Satın Alma
-        </h1>
-        <p className="mt-1 text-sm text-slate-500">
-          Kritik hammadde ve ambalaj ihtiyaçları için tedarikçi siparişi açın ve depoya teslim alın.
-        </p>
-      </div>
+    <div className="space-y-5">
+      {/* Top Action Card: Create Purchase Order */}
+      <Card>
+        <SectionHeader
+          title="Yeni Satın Alma Siparişi"
+          subtitle="Hammadde ve ambalaj eksiklerini tedarik etmek için sipariş oluşturun."
+        />
+        <form onSubmit={handleCreate} className="p-4">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
+            <div className="md:col-span-5">
+              <label className="mb-1.5 block text-xs font-medium text-zinc-700">
+                Malzeme (Hammadde / Ambalaj)
+              </label>
+              <select
+                value={effectiveItemId}
+                onChange={(e) => setItemId(e.target.value)}
+                required
+                className={INPUT_CLASS}
+              >
+                {purchasableItems.map((item) => {
+                  const crit =
+                    item.current_stock < item.safety_stock ? ' [Kritik]' : '';
+                  return (
+                    <option key={item.id} value={item.id}>
+                      {item.code} – {item.name} (Stok:{' '}
+                      {formatNumber(item.current_stock, 1)} {item.unit})
+                      {crit}
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
 
-      {/* Create PO Form Card */}
-      <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
-        <div className="mb-4 flex items-center gap-2">
-          <PlusCircle className="h-4 w-4 text-indigo-600" />
-          <h2 className="text-base font-bold text-slate-900">
-            Yeni Satın Alma Siparişi Oluştur
-          </h2>
-        </div>
+            <div className="md:col-span-2">
+              <label className="mb-1.5 block text-xs font-medium text-zinc-700">
+                Miktar ({selectedItem?.unit || 'birim'})
+              </label>
+              <input
+                type="number"
+                min="1"
+                step="any"
+                required
+                value={quantity}
+                onChange={(e) => setQuantity(e.target.value)}
+                className={`${INPUT_CLASS} tabular-nums`}
+              />
+            </div>
 
-        <form onSubmit={handleCreate} className="grid grid-cols-1 gap-4 md:grid-cols-12">
-          <div className="md:col-span-5">
-            <label className="block text-xs font-semibold text-slate-700">
-              Hammadde / Ambalaj
-            </label>
-            <select
-              value={effectiveItemId}
-              onChange={(e) => setItemId(e.target.value)}
-              required
-              className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
-            >
-              {purchasableItems.map((item) => {
-                const crit = item.current_stock < item.safety_stock ? ' [KRİTİK]' : '';
-                return (
-                  <option key={item.id} value={item.id}>
-                    {item.code} – {item.name} (Stok: {formatNumber(item.current_stock, 1)} {item.unit}){crit}
-                  </option>
-                );
-              })}
-            </select>
+            <div className="md:col-span-2">
+              <label className="mb-1.5 block text-xs font-medium text-zinc-700">
+                Tedarik (Gün)
+              </label>
+              <input
+                type="number"
+                min="1"
+                max="30"
+                required
+                value={leadTimeDays}
+                onChange={(e) => setLeadTimeDays(e.target.value)}
+                className={`${INPUT_CLASS} tabular-nums`}
+              />
+            </div>
+
+            <div className="flex items-end md:col-span-3">
+              <Button
+                type="submit"
+                variant="primary"
+                size="lg"
+                disabled={submitting || !selectedItem}
+                className="w-full"
+              >
+                <Plus strokeWidth={1.75} className="h-4 w-4" />
+                {submitting ? 'Kaydediliyor...' : 'Sipariş Oluştur'}
+              </Button>
+            </div>
           </div>
 
-          <div className="md:col-span-2">
-            <label className="block text-xs font-semibold text-slate-700">
-              Miktar ({selectedItem?.unit || 'birim'})
-            </label>
-            <input
-              type="number"
-              min="1"
-              step="any"
-              required
-              value={quantity}
-              onChange={(e) => setQuantity(e.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
-            />
-          </div>
-
-          <div className="md:col-span-2">
-            <label className="block text-xs font-semibold text-slate-700">
-              Tedarik Süresi (Gün)
-            </label>
-            <input
-              type="number"
-              min="1"
-              max="30"
-              required
-              value={leadTimeDays}
-              onChange={(e) => setLeadTimeDays(e.target.value)}
-              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100"
-            />
-          </div>
-
-          <div className="flex flex-col justify-end md:col-span-3">
-            <button
-              type="submit"
-              disabled={submitting || !selectedItem}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-xs transition hover:bg-indigo-700 disabled:opacity-50"
-            >
-              <ShoppingCart className="h-4 w-4" />
-              {submitting ? 'Kaydediliyor...' : 'Sipariş Oluştur'}
-            </button>
-          </div>
+          {selectedItem && (
+            <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-zinc-100 pt-3 text-xs text-zinc-500 tabular-nums">
+              <span>
+                Mevcut:{' '}
+                <strong className="font-medium text-zinc-900">
+                  {formatNumber(selectedItem.current_stock, 2)} {selectedItem.unit}
+                </strong>
+              </span>
+              <span>
+                Emniyet:{' '}
+                <strong className="font-medium text-zinc-900">
+                  {formatNumber(selectedItem.safety_stock, 2)} {selectedItem.unit}
+                </strong>
+              </span>
+              <span>
+                Birim Maliyet:{' '}
+                <strong className="font-medium text-zinc-900">
+                  ₺{formatNumber(selectedItem.unit_cost, 2)}
+                </strong>
+              </span>
+              <span className="ml-auto font-medium text-zinc-950">
+                Tahmini Tutar: ₺{formatNumber(estimatedTotal, 2)}
+              </span>
+            </div>
+          )}
         </form>
-
-        {selectedItem && (
-          <div className="mt-4 flex flex-wrap items-center gap-4 rounded-lg bg-slate-50 px-4 py-2.5 text-xs text-slate-600">
-            <span>
-              Mevcut Stok:{' '}
-              <strong className="text-slate-900">
-                {formatNumber(selectedItem.current_stock, 2)} {selectedItem.unit}
-              </strong>
-            </span>
-            <span>
-              Emniyet Stoğu:{' '}
-              <strong className="text-slate-900">
-                {formatNumber(selectedItem.safety_stock, 2)} {selectedItem.unit}
-              </strong>
-            </span>
-            <span>
-              Birim Maliyet:{' '}
-              <strong className="text-slate-900">
-                ₺{formatNumber(selectedItem.unit_cost, 2)}
-              </strong>
-            </span>
-            <span className="ml-auto font-semibold text-indigo-700">
-              Tahmini Sipariş Tutarı: ₺{formatNumber(estimatedTotal, 2)}
-            </span>
-          </div>
-        )}
-      </div>
+      </Card>
 
       {/* Purchase Orders Table */}
-      <div className="rounded-xl border border-slate-200 bg-white shadow-xs">
-        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
-          <h2 className="text-base font-bold text-slate-900">
-            Satın Alma Siparişleri
-          </h2>
-          <span className="text-xs font-medium text-slate-500">
-            Toplam {purchaseOrders.length} sipariş
-          </span>
-        </div>
+      <Card>
+        <SectionHeader
+          title="Satın Alma Siparişleri"
+          action={
+            <span className="font-mono text-xs text-zinc-500 tabular-nums">
+              {purchaseOrders.length} kayıt
+            </span>
+          }
+        />
 
         {purchaseOrders.length === 0 ? (
-          <div className="px-6 py-12 text-center">
-            <ShoppingCart className="mx-auto h-9 w-9 text-slate-300" />
-            <p className="mt-2 text-sm font-medium text-slate-700">
-              Henüz oluşturulmuş bir satın alma siparişi yok.
-            </p>
-            <p className="mt-1 text-xs text-slate-500">
-              Eksik hammaddeleri temin etmek için yukarıdaki formu kullanın.
-            </p>
+          <div className="px-4 py-10 text-center text-xs text-zinc-500">
+            Henüz satın alma siparişi bulunmuyor.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
+              <thead className="border-b border-zinc-200 bg-zinc-50/80 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
                 <tr>
-                  <th className="px-6 py-3.5">Sipariş No</th>
-                  <th className="px-6 py-3.5">Malzeme</th>
-                  <th className="px-6 py-3.5 text-right">Miktar</th>
-                  <th className="px-6 py-3.5 text-right">Toplam Tutar</th>
-                  <th className="px-6 py-3.5 text-center">Tedarik Süresi</th>
-                  <th className="px-6 py-3.5 text-center">Durum</th>
-                  <th className="px-6 py-3.5 text-right">Tarih</th>
-                  <th className="px-6 py-3.5 text-right">İşlem</th>
+                  <th className="px-4 py-2.5">Sipariş No</th>
+                  <th className="px-4 py-2.5">Malzeme</th>
+                  <th className="px-4 py-2.5 text-right">Miktar</th>
+                  <th className="px-4 py-2.5 text-right">Toplam Tutar</th>
+                  <th className="px-4 py-2.5 text-right">Tedarik</th>
+                  <th className="px-4 py-2.5 text-center">Durum</th>
+                  <th className="px-4 py-2.5 text-right">Tarih</th>
+                  <th className="px-4 py-2.5 text-right">İşlem</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-zinc-100">
                 {purchaseOrders.map((po) => {
                   const totalCost = po.quantity * po.item_unit_cost;
                   return (
-                    <tr key={po.id} className="hover:bg-slate-50/70">
-                      <td className="px-6 py-4 font-mono text-xs font-bold text-slate-900">
+                    <tr
+                      key={po.id}
+                      className="bg-white transition-colors hover:bg-zinc-50/70"
+                    >
+                      <td className="px-4 py-2.5 font-mono text-xs font-medium text-zinc-950">
                         {po.po_no}
                       </td>
-                      <td className="px-6 py-4">
-                        <span className="font-mono text-xs font-semibold text-indigo-700">
+                      <td className="px-4 py-2.5">
+                        <span className="font-mono text-xs font-medium text-zinc-900">
                           {po.item_code}
                         </span>
-                        <span className="ml-2 text-slate-700">{po.item_name}</span>
+                        <span className="ml-2 text-xs text-zinc-500">
+                          {po.item_name}
+                        </span>
                       </td>
-                      <td className="px-6 py-4 text-right font-semibold text-slate-900">
-                        {formatNumber(po.quantity, 2)} {po.item_unit}
+                      <td className="px-4 py-2.5 text-right font-medium text-zinc-950 tabular-nums">
+                        {formatNumber(po.quantity, 2)}{' '}
+                        <span className="text-xs font-normal text-zinc-500">
+                          {po.item_unit}
+                        </span>
                       </td>
-                      <td className="px-6 py-4 text-right text-slate-700">
+                      <td className="px-4 py-2.5 text-right text-zinc-700 tabular-nums">
                         ₺{formatNumber(totalCost, 2)}
                       </td>
-                      <td className="px-6 py-4 text-center text-xs text-slate-600">
+                      <td className="px-4 py-2.5 text-right font-mono text-xs text-zinc-600 tabular-nums">
                         {po.lead_time_days} gün
                       </td>
-                      <td className="px-6 py-4 text-center">
+                      <td className="px-4 py-2.5 text-center">
                         <StatusBadge value={po.status} />
                       </td>
-                      <td className="px-6 py-4 text-right text-xs text-slate-500">
+                      <td className="px-4 py-2.5 text-right font-mono text-xs text-zinc-500 tabular-nums">
                         {formatDateTime(po.created_at)}
                       </td>
-                      <td className="px-6 py-4 text-right">
+                      <td className="px-4 py-2.5 text-right">
                         {po.status === 'ORDERED' ? (
-                          <button
+                          <Button
                             type="button"
+                            size="sm"
+                            variant="primary"
                             disabled={receivingId === po.id}
                             onClick={() => handleReceive(po)}
-                            className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white shadow-xs transition hover:bg-emerald-700 disabled:opacity-50"
                           >
-                            <PackageCheck className="h-3.5 w-3.5" />
+                            <PackageCheck
+                              strokeWidth={1.75}
+                              className="h-3.5 w-3.5"
+                            />
                             {receivingId === po.id
                               ? 'İşleniyor...'
                               : 'Teslim Al (Stoğa İşle)'}
-                          </button>
+                          </Button>
                         ) : (
-                          <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600">
-                            <CheckCircle2 className="h-4 w-4" />
+                          <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
+                            <Check strokeWidth={1.75} className="h-3.5 w-3.5" />
                             Stoğa İşlendi
                           </span>
                         )}
@@ -282,7 +286,7 @@ export default function PurchasingView({
             </table>
           </div>
         )}
-      </div>
+      </Card>
     </div>
   );
 }

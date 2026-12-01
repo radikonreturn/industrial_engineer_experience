@@ -3,19 +3,19 @@ import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
 
 const STYLE_MAP = {
   success: {
-    container: 'border-emerald-200 bg-emerald-50 text-emerald-900',
+    accent: 'border-l-emerald-600',
     icon: CheckCircle2,
     iconColor: 'text-emerald-600',
   },
   error: {
-    container: 'border-rose-200 bg-rose-50 text-rose-900',
+    accent: 'border-l-red-600',
     icon: AlertCircle,
-    iconColor: 'text-rose-600',
+    iconColor: 'text-red-600',
   },
   info: {
-    container: 'border-indigo-200 bg-indigo-50 text-indigo-900',
+    accent: 'border-l-blue-600',
     icon: Info,
-    iconColor: 'text-indigo-600',
+    iconColor: 'text-blue-600',
   },
 };
 
@@ -23,7 +23,7 @@ export default function ToastContainer({ toasts, onDismiss }) {
   if (!toasts.length) return null;
 
   return (
-    <div className="fixed right-5 bottom-5 z-50 flex w-full max-w-md flex-col gap-2.5">
+    <div className="fixed right-5 bottom-5 z-50 flex w-full max-w-sm flex-col gap-2">
       {toasts.map((toast) => {
         const cfg = STYLE_MAP[toast.type] || STYLE_MAP.info;
         const Icon = cfg.icon;
@@ -31,23 +31,29 @@ export default function ToastContainer({ toasts, onDismiss }) {
           <div
             key={toast.id}
             role="alert"
-            className={`flex items-start gap-3 rounded-xl border p-4 shadow-lg transition-all ${cfg.container}`}
+            className={`flex items-start gap-2.5 rounded-lg border border-zinc-200 border-l-2 bg-white p-3.5 shadow-sm ${cfg.accent}`}
           >
-            <Icon className={`mt-0.5 h-5 w-5 shrink-0 ${cfg.iconColor}`} />
+            <Icon
+              strokeWidth={1.75}
+              className={`mt-0.5 h-4 w-4 shrink-0 ${cfg.iconColor}`}
+            />
             <div className="min-w-0 flex-1">
               {toast.title && (
-                <p className="text-xs font-bold uppercase tracking-wide">
+                <p className="text-xs font-semibold text-zinc-950">
                   {toast.title}
                 </p>
               )}
-              <p className="mt-0.5 text-sm leading-snug">{toast.message}</p>
+              <p className="mt-0.5 text-xs leading-relaxed text-zinc-600">
+                {toast.message}
+              </p>
             </div>
             <button
               type="button"
               onClick={() => onDismiss(toast.id)}
-              className="rounded-md p-1 opacity-60 transition hover:opacity-100"
+              className="rounded-md p-0.5 text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-700"
+              aria-label="Bildirimi kapat"
             >
-              <X className="h-4 w-4" />
+              <X strokeWidth={1.75} className="h-3.5 w-3.5" />
             </button>
           </div>
         );

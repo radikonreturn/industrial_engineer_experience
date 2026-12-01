@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { erpApi, extractApiError } from './api/client';
-import Sidebar from './components/Sidebar';
+import Sidebar, { NAV_ITEMS } from './components/Sidebar';
 import Header from './components/Header';
 import ConfirmModal from './components/ConfirmModal';
 import ToastContainer from './components/ToastContainer';
@@ -26,6 +26,9 @@ export default function App() {
   const [isResetModalOpen, setIsResetModalOpen] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
   const [toasts, setToasts] = useState([]);
+
+  const activeNav = NAV_ITEMS.find((n) => n.id === activeTab);
+  const pageTitle = activeNav ? activeNav.label : 'Vaka Özeti';
 
   const pushToast = useCallback((type, title, message) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -107,7 +110,7 @@ export default function App() {
       pushToast(
         'success',
         'Sevkiyat Tamamlandı',
-        `${order.order_no} numaralı sipariş (${order.quantity.toLocaleString('tr-TR')} ${order.item_unit} ${order.item_code}) başarıyla sevk edildi.`
+        `${order.order_no} numaralı sipariş (${order.quantity.toLocaleString('tr-TR')} ${order.item_unit} ${order.item_code}) sevk edildi.`
       );
     } catch (err) {
       pushToast('error', 'Sevkiyat Reddedildi', extractApiError(err));
@@ -144,7 +147,7 @@ export default function App() {
         pushToast(
           'success',
           'İş Emri Tamamlandı',
-          `${updated.wo_no} tamamlandı. Hammaddeler MRP reçetesine göre düşüldü ve ${updated.planned_qty.toLocaleString('tr-TR')} adet ${updated.item_code} mamul stoğuna eklendi.`
+          `${updated.wo_no} tamamlandı. Hammaddeler düşüldü ve ${updated.planned_qty.toLocaleString('tr-TR')} adet ${updated.item_code} stoğa eklendi.`
         );
       }
     } catch (err) {
@@ -159,7 +162,7 @@ export default function App() {
       pushToast(
         'success',
         'Satın Alma Siparişi Oluşturuldu',
-        `${po.po_no} numaralı sipariş (${po.quantity.toLocaleString('tr-TR')} ${po.item_unit} ${po.item_code}) tedarikçiye iletildi.`
+        `${po.po_no} (${po.quantity.toLocaleString('tr-TR')} ${po.item_unit} ${po.item_code}) kaydedildi.`
       );
       return po;
     } catch (err) {
@@ -175,7 +178,7 @@ export default function App() {
       pushToast(
         'success',
         'Malzeme Teslim Alındı',
-        `${updated.po_no} teslim alındı. ${updated.quantity.toLocaleString('tr-TR')} ${updated.item_unit} ${updated.item_code} depo stoğuna işlendi.`
+        `${updated.po_no} teslim alındı. ${updated.quantity.toLocaleString('tr-TR')} ${updated.item_unit} ${updated.item_code} stoğa işlendi.`
       );
     } catch (err) {
       pushToast('error', 'Teslim Alma Hatası', extractApiError(err));
@@ -198,8 +201,8 @@ export default function App() {
       window.URL.revokeObjectURL(url);
       pushToast(
         'success',
-        'Excel Şablonu İndirildi',
-        'Sadece sarı renkli hücreleri Excel formülleri (=) ile doldurup kaydederek sisteme yükleyiniz.'
+        'Şablon İndirildi',
+        'Sarı renkli hücreleri Excel formülleri (=) ile doldurup kaydederek sisteme yükleyiniz.'
       );
     } catch (err) {
       pushToast('error', 'Şablon İndirilemedi', extractApiError(err));
@@ -214,36 +217,35 @@ export default function App() {
       pushToast(
         report.passed ? 'success' : 'info',
         report.passed ? 'Doğrulama Başarılı' : 'Doğrulama Tamamlandı',
-        `Puanınız: ${report.score.toFixed(1)} / 100 (${
-          report.passed ? 'BAŞARILI' : 'Başarısız – Min. 80 Puan'
+        `Puan: ${report.score.toFixed(1)} / 100 (${
+          report.passed ? 'BAŞARILI' : 'Başarısız · Min. 80'
         })`
       );
       return report;
     } catch (err) {
-      pushToast('error', 'Excel Doğrulama Hatası', extractApiError(err));
+      pushToast('error', 'Doğrulama Hatası', extractApiError(err));
       return null;
     }
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
+    <div className="min-h-screen bg-zinc-50 text-zinc-950">
       <Sidebar activeTab={activeTab} onSelectTab={setActiveTab} />
 
-      <div className="pl-64">
+      <div className="pl-60">
         <Header
+          pageTitle={pageTitle}
           onOpenResetModal={() => setIsResetModalOpen(true)}
           onRefresh={() => fetchAllData({ silent: true })}
           isRefreshing={isRefreshing}
         />
 
-        <main className="mx-auto max-w-7xl px-6 py-6">
+        <main className="mx-auto max-w-[1280px] px-6 py-6">
           {isLoading ? (
-            <div className="flex h-64 items-center justify-center rounded-xl border border-slate-200 bg-white">
-              <div className="text-center">
-                <div className="mx-auto h-8 w-8 animate-spin rounded-full border-4 border-indigo-200 border-t-indigo-600" />
-                <p className="mt-3 text-sm font-medium text-slate-500">
-                  ERP verileri yükleniyor...
-                </p>
+            <div className="flex h-60 items-center justify-center rounded-lg border border-zinc-200 bg-white">
+              <div className="flex items-center gap-2.5 text-xs font-medium text-zinc-500">
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-zinc-200 border-t-zinc-900" />
+                Veriler yükleniyor...
               </div>
             </div>
           ) : (
@@ -289,8 +291,8 @@ export default function App() {
       <ConfirmModal
         isOpen={isResetModalOpen}
         title="Sandbox'ı Sıfırla"
-        message="Tüm iş emirleri, satın alma kayıtları, stok hareketleri silinecek ve veritabanı Plastik Enjeksiyon Hafta 1 başlangıç senaryosuna geri döndürülecektir. Devam etmek istiyor musunuz?"
-        confirmLabel="Evet, Sıfırla"
+        message="Tüm iş emirleri, satın alma kayıtları, stok hareketleri ve Excel gönderimleri silinerek Plastik Enjeksiyon Hafta 1 başlangıç verileri geri yüklenecektir. Devam edilsin mi?"
+        confirmLabel="Sıfırla"
         cancelLabel="Vazgeç"
         isLoading={isResetting}
         onConfirm={handleResetSandbox}

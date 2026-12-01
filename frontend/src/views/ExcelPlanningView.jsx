@@ -1,42 +1,40 @@
 import React, { useRef, useState } from 'react';
 import {
-  FileSpreadsheet,
   Download,
   Upload,
-  CheckCircle2,
-  XCircle,
+  Check,
   AlertTriangle,
-  History,
   Loader2,
-  FileCheck2,
+  FileSpreadsheet,
   Eye,
-  Trash2,
+  X,
 } from 'lucide-react';
+import { Button, Card, SectionHeader } from '../components/ui';
 
 const CELL_STATUS_META = {
   PASS: {
     label: 'Geçti',
-    cls: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+    cls: 'text-emerald-700 bg-emerald-50 border-emerald-200/80',
   },
   HARDCODED: {
     label: 'Sabit Değer',
-    cls: 'bg-amber-50 text-amber-800 border-amber-300',
+    cls: 'text-amber-700 bg-amber-50 border-amber-200/80',
   },
   WRONG_VALUE: {
     label: 'Hatalı Değer',
-    cls: 'bg-rose-50 text-rose-700 border-rose-200',
+    cls: 'text-red-700 bg-red-50 border-red-200/80',
   },
   FAIL: {
     label: 'Hatalı',
-    cls: 'bg-rose-50 text-rose-700 border-rose-200',
+    cls: 'text-red-700 bg-red-50 border-red-200/80',
   },
   MISSING: {
     label: 'Eksik',
-    cls: 'bg-slate-100 text-slate-700 border-slate-300',
+    cls: 'text-zinc-600 bg-zinc-100 border-zinc-200/80',
   },
   UNCACHED: {
     label: 'Önbelleksiz',
-    cls: 'bg-orange-50 text-orange-800 border-orange-300',
+    cls: 'text-amber-700 bg-amber-50 border-amber-200/80',
   },
 };
 
@@ -141,93 +139,58 @@ export default function ExcelPlanningView({
     : 0;
 
   return (
-    <div className="space-y-6">
-      {/* Page Header */}
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
-          Excel Planlama &amp; Doğrulama
-        </h1>
-        <p className="mt-1 text-sm text-slate-500">
-          Canlı sandbox verileriyle dinamik Excel şablonunu indirin, MRP ve kapasite hesabınızı gerçek Excel formülleriyle yapın ve çift katmanlı motorla anında puanlayın.
-        </p>
-      </div>
-
-      {/* 2-Step Workflow Banner */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+    <div className="space-y-5">
+      {/* Minimal 2-Column Step Bar */}
+      <div className="grid grid-cols-1 divide-y divide-zinc-200 rounded-lg border border-zinc-200 bg-white lg:grid-cols-2 lg:divide-x lg:divide-y-0">
         {/* Step 1: Download Template */}
-        <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
+        <div className="flex flex-col justify-between p-5">
           <div>
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-indigo-600 text-white shadow-xs">
-                <FileSpreadsheet className="h-5 w-5" />
-              </div>
-              <div>
-                <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-600">
-                  Adım 1
-                </span>
-                <h2 className="text-base font-bold text-slate-900">
-                  Şablonu İndir
-                </h2>
-              </div>
-            </div>
-
-            <p className="mt-4 text-sm leading-relaxed text-slate-600">
-              Sistemdeki güncel sipariş, stok, ürün ağacı (BOM), makine ve kalıp verilerini içeren korumalı{' '}
-              <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-800">
-                .xlsx
-              </code>{' '}
-              çalışma kitabını indirin. Sadece <strong>sarı renkli</strong> hücreleri Excel formülleri (
-              <code className="rounded bg-amber-50 px-1 py-0.5 text-xs font-semibold text-amber-800">
-                =
-              </code>
-              ) kullanarak doldurun ve Excel/LibreOffice Calc içinde kaydedin.
+            <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+              Adım 1 · Şablonu İndir
             </p>
-
-            <div className="mt-4 rounded-lg border border-indigo-100 bg-indigo-50/60 px-4 py-3 text-xs text-indigo-900">
-              <p className="font-semibold">Çift Katmanlı Kontrol (Anti-Hardcoding):</p>
-              <p className="mt-1 text-indigo-800/90">
-                Puanlayıcı hem hesaplanan sonucu hem de hücrede gerçek formül kullanılıp kullanılmadığını denetler. Elle sabit sayı yazılan doğru hücreler yalnızca %40 puan alır.
-              </p>
-            </div>
+            <h2 className="mt-1 text-sm font-semibold tracking-tight text-zinc-950">
+              Dinamik MRP ve Kapasite Şablonu
+            </h2>
+            <p className="mt-2 text-xs leading-relaxed text-zinc-600">
+              Canlı sandbox verilerinden üretilen korumalı{' '}
+              <span className="font-mono text-zinc-900">.xlsx</span> dosyasını indirin.
+              Yalnızca sarı giriş hücrelerini Excel formülleri (
+              <span className="font-mono text-zinc-900">=</span>) ile doldurun;
+              elle girilen sabit sayılardan puan kırılır. Dosyayı Excel veya LibreOffice Calc içinde kaydedin.
+            </p>
           </div>
 
-          <div className="mt-5 pt-2">
-            <button
+          <div className="mt-4 pt-2">
+            <Button
               type="button"
+              variant="primary"
+              size="lg"
               onClick={handleDownload}
               disabled={isDownloading}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-indigo-700 disabled:opacity-50"
+              className="w-full sm:w-auto"
             >
               {isDownloading ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <Loader2 strokeWidth={1.75} className="h-4 w-4 animate-spin" />
               ) : (
-                <Download className="h-4 w-4" />
+                <Download strokeWidth={1.75} className="h-4 w-4" />
               )}
               {isDownloading
-                ? 'Şablon Hazırlanıyor...'
+                ? 'Hazırlanıyor...'
                 : 'Vaka Excel Şablonunu İndir (.xlsx)'}
-            </button>
+            </Button>
           </div>
         </div>
 
         {/* Step 2: Upload & Grade */}
-        <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
+        <div className="flex flex-col justify-between p-5">
           <div>
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-600 text-white shadow-xs">
-                <Upload className="h-5 w-5" />
-              </div>
-              <div>
-                <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-600">
-                  Adım 2
-                </span>
-                <h2 className="text-base font-bold text-slate-900">
-                  Çözümü Yükle ve Puanla
-                </h2>
-              </div>
-            </div>
+            <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+              Adım 2 · Yükle ve Puanla
+            </p>
+            <h2 className="mt-1 text-sm font-semibold tracking-tight text-zinc-950">
+              Çift Katmanlı Formül Doğrulama
+            </h2>
 
-            {/* Drag-and-Drop Zone */}
             <div
               onDragOver={(e) => {
                 e.preventDefault();
@@ -236,12 +199,10 @@ export default function ExcelPlanningView({
               onDragLeave={() => setIsDragging(false)}
               onDrop={handleDrop}
               onClick={() => fileInputRef.current?.click()}
-              className={`mt-4 flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-7 text-center transition ${
+              className={`mt-3 flex cursor-pointer items-center justify-between gap-3 rounded-md border border-dashed px-4 py-4 transition-colors ${
                 isDragging
-                  ? 'border-indigo-500 bg-indigo-50/70'
-                  : selectedFile
-                    ? 'border-emerald-300 bg-emerald-50/40'
-                    : 'border-slate-300 bg-slate-50/60 hover:border-indigo-400 hover:bg-indigo-50/30'
+                  ? 'border-zinc-900 bg-zinc-100/70'
+                  : 'border-zinc-300 bg-zinc-50/50 hover:border-zinc-400'
               }`}
             >
               <input
@@ -252,143 +213,144 @@ export default function ExcelPlanningView({
                 className="hidden"
               />
 
-              {selectedFile ? (
-                <div className="space-y-1.5">
-                  <FileCheck2 className="mx-auto h-9 w-9 text-emerald-600" />
-                  <p className="text-sm font-semibold text-slate-900">
-                    {selectedFile.name}
-                  </p>
-                  <p className="text-xs text-slate-500">
-                    {(selectedFile.size / 1024).toFixed(1)} KB • Değiştirmek için tıklayın
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-1.5">
-                  <Upload className="mx-auto h-8 w-8 text-slate-400" />
-                  <p className="text-sm font-semibold text-slate-700">
-                    Doldurduğunuz <span className="text-indigo-600">.xlsx</span> dosyasını buraya sürükleyin
-                  </p>
-                  <p className="text-xs text-slate-500">
-                    veya bilgisayarınızdan dosya seçmek için tıklayın
-                  </p>
-                </div>
+              <div className="flex min-w-0 items-center gap-3">
+                <FileSpreadsheet
+                  strokeWidth={1.75}
+                  className="h-4 w-4 shrink-0 text-zinc-500"
+                />
+                {selectedFile ? (
+                  <div className="min-w-0">
+                    <p className="truncate font-mono text-xs font-medium text-zinc-950">
+                      {selectedFile.name}
+                    </p>
+                    <p className="text-[11px] text-zinc-500 tabular-nums">
+                      {(selectedFile.size / 1024).toFixed(1)} KB
+                    </p>
+                  </div>
+                ) : (
+                  <div>
+                    <p className="text-xs font-medium text-zinc-700">
+                      .xlsx dosyasını sürükleyin veya seçmek için tıklayın
+                    </p>
+                    <p className="text-[11px] text-zinc-500">
+                      Geçme notu: 80 / 100
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              {selectedFile && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setSelectedFile(null);
+                    if (fileInputRef.current) fileInputRef.current.value = '';
+                  }}
+                  className="rounded-md p-1 text-zinc-400 hover:bg-zinc-200/70 hover:text-zinc-700"
+                  aria-label="Dosyayı kaldır"
+                >
+                  <X strokeWidth={1.75} className="h-4 w-4" />
+                </button>
               )}
             </div>
           </div>
 
-          <div className="mt-5 flex items-center gap-2.5 pt-2">
-            {selectedFile && (
-              <button
-                type="button"
-                disabled={isGrading}
-                onClick={() => {
-                  setSelectedFile(null);
-                  if (fileInputRef.current) fileInputRef.current.value = '';
-                }}
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-50 disabled:opacity-50"
-                title="Seçili dosyayı temizle"
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
-            )}
-            <button
+          <div className="mt-4 pt-2">
+            <Button
               type="button"
+              variant="primary"
+              size="lg"
               onClick={handleGrade}
               disabled={!selectedFile || isGrading}
-              className="inline-flex flex-1 items-center justify-center gap-2 rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+              className="w-full sm:w-auto"
             >
               {isGrading ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <Loader2 strokeWidth={1.75} className="h-4 w-4 animate-spin" />
               ) : (
-                <CheckCircle2 className="h-4 w-4" />
+                <Upload strokeWidth={1.75} className="h-4 w-4" />
               )}
-              {isGrading ? 'Formüller Analiz Ediliyor...' : 'Doğrula ve Puanla'}
-            </button>
+              {isGrading ? 'Analiz Ediliyor...' : 'Doğrula ve Puanla'}
+            </Button>
           </div>
         </div>
       </div>
 
       {/* Grading Report Panel */}
       {activeReport && (
-        <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-6 shadow-xs">
-          {/* Summary Header */}
-          <div className="flex flex-col gap-4 border-b border-slate-200 pb-5 md:flex-row md:items-center md:justify-between">
-            <div className="flex items-center gap-4">
-              <div
-                className={`flex h-20 w-24 shrink-0 flex-col items-center justify-center rounded-xl border-2 ${
-                  activeReport.passed
-                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                    : 'border-rose-200 bg-rose-50 text-rose-700'
-                }`}
-              >
-                <span className="font-mono text-2xl font-extrabold leading-none">
-                  {activeReport.score.toFixed(1)}
-                </span>
-                <span className="mt-1 text-[11px] font-semibold opacity-75">
-                  / 100
-                </span>
-              </div>
-
+        <div className="space-y-4">
+          {/* Clean Horizontal Score Summary Strip */}
+          <div className="grid grid-cols-2 divide-y divide-zinc-200 rounded-lg border border-zinc-200 bg-white sm:grid-cols-6 sm:divide-x sm:divide-y-0">
+            <div className="col-span-2 flex items-center justify-between px-4 py-3.5">
               <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {activeReport.passed ? (
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      BAŞARILI
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-100 px-3 py-1 text-xs font-bold text-rose-800">
-                      <XCircle className="h-3.5 w-3.5" />
-                      BAŞARISIZ (Min. 80 Puan)
-                    </span>
-                  )}
-                  <span className="text-xs font-medium text-slate-500">
-                    {activeReport.filename}
+                <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+                  Toplam Puan
+                </p>
+                <p className="mt-1 font-mono text-2xl font-semibold tracking-tight text-zinc-950 tabular-nums">
+                  {activeReport.score.toFixed(1)}
+                  <span className="ml-1 text-xs font-normal text-zinc-400">
+                    / 100
                   </span>
-                </div>
-                <p className="mt-1.5 text-xs text-slate-500">
-                  Değerlendirme zamanı: {formatDateTime(activeReport.graded_at)} • Toplam{' '}
-                  {activeReport.summary.total_cells} hedef hücre incelendi
+                </p>
+              </div>
+              <div className="text-right">
+                {activeReport.passed ? (
+                  <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200/80 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700">
+                    <Check strokeWidth={1.75} className="h-3.5 w-3.5" />
+                    BAŞARILI
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center rounded-md border border-red-200/80 bg-red-50 px-2.5 py-1 text-xs font-medium text-red-700">
+                    BAŞARISIZ (Min. 80)
+                  </span>
+                )}
+                <p className="mt-1 truncate font-mono text-[11px] text-zinc-500">
+                  {activeReport.filename}
                 </p>
               </div>
             </div>
 
-            {/* Summary Count Pills */}
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-center">
-                <p className="text-[11px] font-semibold text-emerald-700">Doğru</p>
-                <p className="font-mono text-lg font-bold text-emerald-900">
-                  {activeReport.summary.pass_count}
-                </p>
-              </div>
-              <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-center">
-                <p className="text-[11px] font-semibold text-amber-800">Sabit Değer</p>
-                <p className="font-mono text-lg font-bold text-amber-900">
-                  {activeReport.summary.hardcoded_count}
-                </p>
-              </div>
-              <div className="rounded-lg border border-rose-200 bg-rose-50/70 px-3 py-2 text-center">
-                <p className="text-[11px] font-semibold text-rose-700">Hatalı</p>
-                <p className="font-mono text-lg font-bold text-rose-900">
-                  {reportErrorCount}
-                </p>
-              </div>
-              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-center">
-                <p className="text-[11px] font-semibold text-slate-600">Eksik</p>
-                <p className="font-mono text-lg font-bold text-slate-800">
-                  {activeReport.summary.missing_count}
-                </p>
-              </div>
+            <div className="px-4 py-3.5">
+              <p className="text-[11px] font-medium text-zinc-500">Doğru</p>
+              <p className="mt-1 font-mono text-xl font-semibold text-emerald-700 tabular-nums">
+                {activeReport.summary.pass_count}
+              </p>
+            </div>
+
+            <div className="px-4 py-3.5">
+              <p className="text-[11px] font-medium text-zinc-500">
+                Sabit Değer
+              </p>
+              <p className="mt-1 font-mono text-xl font-semibold text-amber-700 tabular-nums">
+                {activeReport.summary.hardcoded_count}
+              </p>
+            </div>
+
+            <div className="px-4 py-3.5">
+              <p className="text-[11px] font-medium text-zinc-500">Hatalı</p>
+              <p className="mt-1 font-mono text-xl font-semibold text-red-700 tabular-nums">
+                {reportErrorCount}
+              </p>
+            </div>
+
+            <div className="px-4 py-3.5">
+              <p className="text-[11px] font-medium text-zinc-500">Eksik</p>
+              <p className="mt-1 font-mono text-xl font-semibold text-zinc-700 tabular-nums">
+                {activeReport.summary.missing_count}
+              </p>
             </div>
           </div>
 
           {/* Global Warning Banner (Uncached Formulas) */}
           {activeReport.global_warning && (
-            <div className="flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
-              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+            <div className="flex items-start gap-2.5 rounded-lg border border-amber-200/80 bg-amber-50 px-4 py-3 text-xs text-amber-800">
+              <AlertTriangle
+                strokeWidth={1.75}
+                className="mt-0.5 h-4 w-4 shrink-0 text-amber-600"
+              />
               <div>
-                <p className="font-bold">Önbelleğe Alınmamış Formül Uyarısı</p>
-                <p className="mt-0.5 text-xs leading-relaxed text-amber-900">
+                <p className="font-semibold">Önbelleksiz Formül Uyarısı</p>
+                <p className="mt-0.5 leading-relaxed">
                   {activeReport.global_warning}
                 </p>
               </div>
@@ -396,144 +358,154 @@ export default function ExcelPlanningView({
           )}
 
           {/* Cell-by-Cell Diagnostic Table */}
-          <div className="overflow-x-auto rounded-lg border border-slate-200">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-slate-200 bg-slate-50 font-semibold uppercase tracking-wider text-slate-500">
-                <tr>
-                  <th className="px-4 py-3">Sayfa</th>
-                  <th className="px-4 py-3">Hücre</th>
-                  <th className="px-4 py-3">Alan</th>
-                  <th className="px-4 py-3">Girilen Formül</th>
-                  <th className="px-4 py-3 text-right">Senin Değerin</th>
-                  <th className="px-4 py-3 text-right">Beklenen Değer</th>
-                  <th className="px-4 py-3 text-center">Durum</th>
-                  <th className="px-4 py-3">Geri Bildirim</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {activeReport.cells.map((cell) => {
-                  const badge = CELL_STATUS_META[cell.status] || {
-                    label: cell.status,
-                    cls: 'bg-slate-100 text-slate-700 border-slate-200',
-                  };
-                  return (
-                    <tr
-                      key={`${cell.sheet}-${cell.cell}`}
-                      className="hover:bg-slate-50/70"
-                    >
-                      <td className="px-4 py-3 font-mono font-semibold text-slate-700">
-                        {cell.sheet}
-                      </td>
-                      <td className="px-4 py-3 font-mono font-bold text-indigo-700">
-                        {cell.cell}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span className="font-semibold text-slate-900">
-                          {cell.entity_code}
-                        </span>
-                        <span className="ml-1.5 text-slate-500">• {cell.field}</span>
-                      </td>
-                      <td className="max-w-xs truncate px-4 py-3 font-mono text-[11px] text-slate-700" title={cell.formula || ''}>
-                        {cell.formula ? (
-                          <code className="rounded bg-slate-100 px-1.5 py-0.5 text-slate-800">
-                            {cell.formula}
-                          </code>
-                        ) : (
-                          <span className="italic text-slate-400">Formül yok</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono font-semibold text-slate-800">
-                        {formatCellValue(cell.student_value, cell.value_type)}
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono font-semibold text-slate-900">
-                        {formatCellValue(cell.expected_value, cell.value_type)}
-                      </td>
-                      <td className="px-4 py-3 text-center">
-                        <span
-                          className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${badge.cls}`}
+          <Card>
+            <SectionHeader
+              title="Hücre Bazlı Tanı Raporu"
+              subtitle={`Değerlendirme: ${formatDateTime(activeReport.graded_at)} · ${activeReport.summary.total_cells} hedef hücre`}
+            />
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="border-b border-zinc-200 bg-zinc-50/80 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
+                  <tr>
+                    <th className="px-4 py-2.5">Sayfa</th>
+                    <th className="px-4 py-2.5">Hücre</th>
+                    <th className="px-4 py-2.5">Alan</th>
+                    <th className="px-4 py-2.5">Girilen Formül</th>
+                    <th className="px-4 py-2.5 text-right">Senin Değerin</th>
+                    <th className="px-4 py-2.5 text-right">Beklenen Değer</th>
+                    <th className="px-4 py-2.5 text-center">Durum</th>
+                    <th className="px-4 py-2.5">Geri Bildirim</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-100">
+                  {activeReport.cells.map((cell) => {
+                    const badge = CELL_STATUS_META[cell.status] || {
+                      label: cell.status,
+                      cls: 'text-zinc-700 bg-zinc-100 border-zinc-200/80',
+                    };
+                    return (
+                      <tr
+                        key={`${cell.sheet}-${cell.cell}`}
+                        className="bg-white transition-colors hover:bg-zinc-50/70"
+                      >
+                        <td className="px-4 py-2.5 font-mono text-zinc-600">
+                          {cell.sheet}
+                        </td>
+                        <td className="px-4 py-2.5 font-mono font-semibold text-zinc-950">
+                          {cell.cell}
+                        </td>
+                        <td className="px-4 py-2.5 text-zinc-800">
+                          <span className="font-mono font-medium text-zinc-950">
+                            {cell.entity_code}
+                          </span>
+                          <span className="ml-1.5 text-zinc-500">
+                            {cell.field}
+                          </span>
+                        </td>
+                        <td
+                          className="max-w-xs truncate px-4 py-2.5 font-mono text-zinc-700"
+                          title={cell.formula || ''}
                         >
-                          {badge.label}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 leading-snug text-slate-600">
-                        {cell.feedback}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                          {cell.formula ? (
+                            <code className="rounded bg-zinc-100 px-1.5 py-0.5 text-[11px] text-zinc-900">
+                              {cell.formula}
+                            </code>
+                          ) : (
+                            <span className="text-zinc-400">—</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-2.5 text-right font-mono text-zinc-800 tabular-nums">
+                          {formatCellValue(cell.student_value, cell.value_type)}
+                        </td>
+                        <td className="px-4 py-2.5 text-right font-mono font-medium text-zinc-950 tabular-nums">
+                          {formatCellValue(cell.expected_value, cell.value_type)}
+                        </td>
+                        <td className="px-4 py-2.5 text-center">
+                          <span
+                            className={`inline-flex rounded-md border px-2 py-0.5 text-[11px] font-medium leading-4 ${badge.cls}`}
+                          >
+                            {badge.label}
+                          </span>
+                        </td>
+                        <td className="px-4 py-2.5 leading-snug text-zinc-600">
+                          {cell.feedback}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </Card>
         </div>
       )}
 
       {/* Past Submissions Table */}
-      <div className="rounded-xl border border-slate-200 bg-white shadow-xs">
-        <div className="flex items-center justify-between border-b border-slate-200 px-6 py-4">
-          <div className="flex items-center gap-2">
-            <History className="h-4 w-4 text-indigo-600" />
-            <h2 className="text-base font-bold text-slate-900">
-              Geçmiş Excel Gönderimleri
-            </h2>
-          </div>
-          <span className="text-xs font-medium text-slate-500">
-            Toplam {submissions.length} değerlendirme
-          </span>
-        </div>
+      <Card>
+        <SectionHeader
+          title="Geçmiş Gönderimler"
+          action={
+            <span className="font-mono text-xs text-zinc-500 tabular-nums">
+              {submissions.length} kayıt
+            </span>
+          }
+        />
 
         {submissions.length === 0 ? (
-          <div className="px-6 py-10 text-center text-sm text-slate-500">
-            Henüz puanlanmış bir Excel çözümü bulunmuyor. Yukarıdan şablonu indirip doldurduktan sonra yükleyerek ilk değerlendirmenizi yapabilirsiniz.
+          <div className="px-4 py-8 text-center text-xs text-zinc-500">
+            Henüz değerlendirilmiş bir Excel gönderimi yok.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-500">
+              <thead className="border-b border-zinc-200 bg-zinc-50/80 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
                 <tr>
-                  <th className="px-6 py-3">Tarih</th>
-                  <th className="px-6 py-3">Dosya Adı</th>
-                  <th className="px-6 py-3 text-right">Puan</th>
-                  <th className="px-6 py-3 text-center">Sonuç</th>
-                  <th className="px-6 py-3 text-right">Detay</th>
+                  <th className="px-4 py-2.5">Tarih</th>
+                  <th className="px-4 py-2.5">Dosya Adı</th>
+                  <th className="px-4 py-2.5 text-right">Puan</th>
+                  <th className="px-4 py-2.5 text-center">Sonuç</th>
+                  <th className="px-4 py-2.5 text-right">Detay</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-zinc-100">
                 {submissions.map((sub) => (
-                  <tr key={sub.id} className="hover:bg-slate-50/70">
-                    <td className="px-6 py-3.5 text-xs text-slate-500">
+                  <tr
+                    key={sub.id}
+                    className="bg-white transition-colors hover:bg-zinc-50/70"
+                  >
+                    <td className="px-4 py-2.5 font-mono text-xs text-zinc-500 tabular-nums">
                       {formatDateTime(sub.graded_at || sub.created_at)}
                     </td>
-                    <td className="px-6 py-3.5 font-medium text-slate-800">
+                    <td className="px-4 py-2.5 font-mono text-xs text-zinc-900">
                       {sub.filename || '-'}
                     </td>
-                    <td className="px-6 py-3.5 text-right font-mono text-sm font-bold text-slate-900">
+                    <td className="px-4 py-2.5 text-right font-mono text-xs font-semibold text-zinc-950 tabular-nums">
                       {sub.score !== null && sub.score !== undefined
                         ? `${Number(sub.score).toFixed(1)} / 100`
                         : '-'}
                     </td>
-                    <td className="px-6 py-3.5 text-center">
+                    <td className="px-4 py-2.5 text-center">
                       {sub.passed ? (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700">
-                          <CheckCircle2 className="h-3.5 w-3.5" />
+                        <span className="inline-flex rounded-md border border-emerald-200/80 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium leading-4 text-emerald-700">
                           Başarılı
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-xs font-semibold text-rose-700">
-                          <XCircle className="h-3.5 w-3.5" />
+                        <span className="inline-flex rounded-md border border-red-200/80 bg-red-50 px-2 py-0.5 text-[11px] font-medium leading-4 text-red-700">
                           Başarısız
                         </span>
                       )}
                     </td>
-                    <td className="px-6 py-3.5 text-right">
-                      <button
+                    <td className="px-4 py-2.5 text-right">
+                      <Button
                         type="button"
+                        size="sm"
+                        variant="secondary"
                         onClick={() => handleInspectHistory(sub)}
                         disabled={!sub.cells}
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-40"
                       >
-                        <Eye className="h-3.5 w-3.5" />
+                        <Eye strokeWidth={1.75} className="h-3.5 w-3.5" />
                         Raporu Gör
-                      </button>
+                      </Button>
                     </td>
                   </tr>
                 ))}
@@ -541,7 +513,7 @@ export default function ExcelPlanningView({
             </table>
           </div>
         )}
-      </div>
+      </Card>
     </div>
   );
 }

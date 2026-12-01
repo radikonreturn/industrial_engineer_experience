@@ -2,44 +2,98 @@ import React from 'react';
 
 const STATUS_META = {
   // Sales Orders
-  OPEN: { label: 'Açık', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
-  FULFILLED: { label: 'Sevk Edildi', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  LATE: { label: 'Gecikmiş', cls: 'bg-rose-50 text-rose-700 border-rose-200' },
+  OPEN: {
+    label: 'Açık',
+    cls: 'text-amber-700 bg-amber-50 border-amber-200/80',
+  },
+  FULFILLED: {
+    label: 'Sevk Edildi',
+    cls: 'text-emerald-700 bg-emerald-50 border-emerald-200/80',
+  },
+  LATE: {
+    label: 'Gecikmiş',
+    cls: 'text-red-700 bg-red-50 border-red-200/80',
+  },
 
   // Purchase Orders
-  ORDERED: { label: 'Sipariş Verildi', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
-  RECEIVED: { label: 'Teslim Alındı', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  ORDERED: {
+    label: 'Sipariş Verildi',
+    cls: 'text-blue-700 bg-blue-50 border-blue-200/80',
+  },
+  RECEIVED: {
+    label: 'Teslim Alındı',
+    cls: 'text-emerald-700 bg-emerald-50 border-emerald-200/80',
+  },
 
   // Work Orders
-  PLANNED: { label: 'Planlandı', cls: 'bg-slate-100 text-slate-700 border-slate-200' },
-  IN_PROGRESS: { label: 'Üretimde', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
-  COMPLETED: { label: 'Tamamlandı', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  PLANNED: {
+    label: 'Planlandı',
+    cls: 'text-zinc-700 bg-zinc-100 border-zinc-200/80',
+  },
+  IN_PROGRESS: {
+    label: 'Üretimde',
+    cls: 'text-blue-700 bg-blue-50 border-blue-200/80',
+  },
+  COMPLETED: {
+    label: 'Tamamlandı',
+    cls: 'text-emerald-700 bg-emerald-50 border-emerald-200/80',
+  },
 
   // Machines
-  IDLE: { label: 'Boşta', cls: 'bg-slate-100 text-slate-700 border-slate-200' },
-  RUNNING: { label: 'Çalışıyor', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  MAINTENANCE: { label: 'Bakımda', cls: 'bg-rose-50 text-rose-700 border-rose-200' },
+  IDLE: {
+    label: 'Boşta',
+    cls: 'text-zinc-600 bg-zinc-100 border-zinc-200/80',
+  },
+  RUNNING: {
+    label: 'Çalışıyor',
+    cls: 'text-emerald-700 bg-emerald-50 border-emerald-200/80',
+  },
+  MAINTENANCE: {
+    label: 'Bakımda',
+    cls: 'text-red-700 bg-red-50 border-red-200/80',
+  },
 
   // Item Types
-  RAW_MATERIAL: { label: 'Hammadde', cls: 'bg-sky-50 text-sky-700 border-sky-200' },
-  FINISHED_GOOD: { label: 'Mamul', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
-  PACKAGING: { label: 'Ambalaj', cls: 'bg-violet-50 text-violet-700 border-violet-200' },
+  RAW_MATERIAL: {
+    label: 'Hammadde',
+    cls: 'text-zinc-700 bg-zinc-100 border-zinc-200/80',
+  },
+  FINISHED_GOOD: {
+    label: 'Mamul',
+    cls: 'text-zinc-900 bg-zinc-100 border-zinc-300/80',
+  },
+  PACKAGING: {
+    label: 'Ambalaj',
+    cls: 'text-zinc-600 bg-zinc-50 border-zinc-200/80',
+  },
 
   // Stock Movement Reasons
-  PO_RECEIPT: { label: 'Satın Alma Girişi', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  WO_CONSUMPTION: { label: 'Üretim Tüketimi', cls: 'bg-amber-50 text-amber-700 border-amber-200' },
-  WO_PRODUCTION: { label: 'Üretim Çıktısı', cls: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
-  SO_SHIPMENT: { label: 'Müşteri Sevkiyatı', cls: 'bg-sky-50 text-sky-700 border-sky-200' },
+  PO_RECEIPT: {
+    label: 'Satın Alma Girişi',
+    cls: 'text-emerald-700 bg-emerald-50 border-emerald-200/80',
+  },
+  WO_CONSUMPTION: {
+    label: 'Üretim Tüketimi',
+    cls: 'text-amber-700 bg-amber-50 border-amber-200/80',
+  },
+  WO_PRODUCTION: {
+    label: 'Üretim Çıktısı',
+    cls: 'text-blue-700 bg-blue-50 border-blue-200/80',
+  },
+  SO_SHIPMENT: {
+    label: 'Müşteri Sevkiyatı',
+    cls: 'text-zinc-700 bg-zinc-100 border-zinc-200/80',
+  },
 };
 
 export default function StatusBadge({ value }) {
   const meta = STATUS_META[value] || {
     label: value,
-    cls: 'bg-slate-100 text-slate-700 border-slate-200',
+    cls: 'text-zinc-700 bg-zinc-100 border-zinc-200/80',
   };
   return (
     <span
-      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${meta.cls}`}
+      className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-medium leading-4 ${meta.cls}`}
     >
       {meta.label}
     </span>
