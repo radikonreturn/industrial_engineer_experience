@@ -5,6 +5,7 @@ import {
   GitBranch,
   Factory,
   ShoppingCart,
+  FileSpreadsheet,
   Cpu,
 } from 'lucide-react';
 
@@ -14,6 +15,7 @@ const NAV_ITEMS = [
   { id: 'boms', label: 'Ürün Ağacı & Kalıplar', icon: GitBranch },
   { id: 'production', label: 'Üretim & İş Emirleri', icon: Factory },
   { id: 'purchasing', label: 'Satın Alma', icon: ShoppingCart },
+  { id: 'excel', label: 'Excel Planlama', icon: FileSpreadsheet },
 ];
 
 export default function Sidebar({ activeTab, onSelectTab }) {
@@ -68,7 +70,7 @@ export default function Sidebar({ activeTab, onSelectTab }) {
       <div className="border-t border-slate-800 px-4 py-3">
         <div className="rounded-lg bg-slate-800/70 px-3 py-2.5">
           <p className="text-[11px] font-semibold uppercase tracking-wider text-indigo-400">
-            Faz 1 – MVP Sandbox
+            Faz 2 – ERP + Excel Motoru
           </p>
           <p className="mt-0.5 text-xs text-slate-400">
             3 Vardiya × 8 Saat × 5 Gün

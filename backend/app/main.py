@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.database import Base, SessionLocal, engine
-from app.routers import dashboard, inventory, orders, production
+from app.routers import dashboard, excel, inventory, orders, production
 from app.seed import SCENARIO_LABEL, seed_if_empty
 
 
@@ -38,12 +38,14 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    expose_headers=["Content-Disposition", "X-Excel-Session-Id"],
 )
 
 app.include_router(dashboard.router, prefix="/api")
 app.include_router(inventory.router, prefix="/api")
 app.include_router(orders.router, prefix="/api")
 app.include_router(production.router, prefix="/api")
+app.include_router(excel.router, prefix="/api/excel")
 
 
 @app.get("/api/health", tags=["Health"])

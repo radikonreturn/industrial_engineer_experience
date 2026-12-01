@@ -8,6 +8,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.models import (
+    ExcelSubmissionStatus,
     ItemType,
     MachineStatus,
     PurchaseOrderStatus,
@@ -197,3 +198,63 @@ class SandboxResetResponse(BaseModel):
 
     message: str
     scenario: str
+
+
+class ExcelCellGrade(BaseModel):
+    """Cell-by-cell diagnostic entry returned by the dual-layer grader."""
+
+    sheet: str
+    cell: str
+    field: str
+    entity_code: str
+    formula: str | None = None
+    student_value: Any = None
+    expected_value: Any = None
+    value_type: str = "number"
+    status: str  # PASS, HARDCODED, WRONG_VALUE, FAIL, MISSING, UNCACHED
+    points_earned: float
+    points_possible: float
+    feedback: str
+
+
+class ExcelGradeSummary(BaseModel):
+    """Aggregated counts across all evaluated cells."""
+
+    total_cells: int
+    pass_count: int
+    hardcoded_count: int
+    wrong_value_count: int
+    fail_count: int
+    missing_count: int
+    uncached_count: int
+
+
+class ExcelGradeResponse(BaseModel):
+    """Detailed grading result returned after uploading a student workbook."""
+
+    id: int
+    session_id: str
+    filename: str
+    score: float
+    passed: bool
+    passing_threshold: float = 80.0
+    global_warning: str | None = None
+    summary: ExcelGradeSummary
+    cells: list[ExcelCellGrade]
+    graded_at: datetime
+
+
+class ExcelSubmissionListItem(BaseModel):
+    """Compact record for past graded Excel submissions history."""
+
+    id: int
+    session_id: str
+    filename: str | None = None
+    status: ExcelSubmissionStatus
+    score: float | None = None
+    passed: bool
+    created_at: datetime
+    graded_at: datetime | None = None
+    summary: ExcelGradeSummary | None = None
+    global_warning: str | None = None
+    cells: list[ExcelCellGrade] | None = None

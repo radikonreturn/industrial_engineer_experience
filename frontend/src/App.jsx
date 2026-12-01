@@ -9,6 +9,7 @@ import InventoryView from './views/InventoryView';
 import BomMoldsView from './views/BomMoldsView';
 import ProductionView from './views/ProductionView';
 import PurchasingView from './views/PurchasingView';
+import ExcelPlanningView from './views/ExcelPlanningView';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('dashboard');
@@ -18,6 +19,7 @@ export default function App() {
   const [machines, setMachines] = useState([]);
   const [workOrders, setWorkOrders] = useState([]);
   const [purchaseOrders, setPurchaseOrders] = useState([]);
+  const [excelSubmissions, setExcelSubmissions] = useState([]);
 
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -45,7 +47,7 @@ export default function App() {
         setIsLoading(true);
       }
       try {
-        const [dashRes, itemsRes, bomsRes, machinesRes, woRes, poRes] =
+        const [dashRes, itemsRes, bomsRes, machinesRes, woRes, poRes, excelRes] =
           await Promise.all([
             erpApi.getDashboard(),
             erpApi.getItems(),
@@ -53,6 +55,7 @@ export default function App() {
             erpApi.getMachines(),
             erpApi.getWorkOrders(),
             erpApi.getPurchaseOrders(),
+            erpApi.getExcelSubmissions(),
           ]);
 
         setDashboard(dashRes);
@@ -61,6 +64,7 @@ export default function App() {
         setMachines(machinesRes);
         setWorkOrders(woRes);
         setPurchaseOrders(poRes);
+        setExcelSubmissions(excelRes);
       } catch (err) {
         pushToast(
           'error',
@@ -178,6 +182,49 @@ export default function App() {
     }
   };
 
+  const handleDownloadExcelTemplate = async () => {
+    try {
+      const response = await erpApi.downloadExcelTemplate();
+      const blob = new Blob([response.data], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      });
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'Plastik_Enjeksiyon_Planlama_Sablonu.xlsx';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+      pushToast(
+        'success',
+        'Excel Şablonu İndirildi',
+        'Sadece sarı renkli hücreleri Excel formülleri (=) ile doldurup kaydederek sisteme yükleyiniz.'
+      );
+    } catch (err) {
+      pushToast('error', 'Şablon İndirilemedi', extractApiError(err));
+    }
+  };
+
+  const handleGradeExcelWorkbook = async (file) => {
+    try {
+      const report = await erpApi.gradeExcelSubmission(file);
+      const history = await erpApi.getExcelSubmissions();
+      setExcelSubmissions(history);
+      pushToast(
+        report.passed ? 'success' : 'info',
+        report.passed ? 'Doğrulama Başarılı' : 'Doğrulama Tamamlandı',
+        `Puanınız: ${report.score.toFixed(1)} / 100 (${
+          report.passed ? 'BAŞARILI' : 'Başarısız – Min. 80 Puan'
+        })`
+      );
+      return report;
+    } catch (err) {
+      pushToast('error', 'Excel Doğrulama Hatası', extractApiError(err));
+      return null;
+    }
+  };
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       <Sidebar activeTab={activeTab} onSelectTab={setActiveTab} />
@@ -225,6 +272,13 @@ export default function App() {
                   purchaseOrders={purchaseOrders}
                   onCreatePurchaseOrder={handleCreatePurchaseOrder}
                   onReceivePurchaseOrder={handleReceivePurchaseOrder}
+                />
+              )}
+              {activeTab === 'excel' && (
+                <ExcelPlanningView
+                  submissions={excelSubmissions}
+                  onDownloadTemplate={handleDownloadExcelTemplate}
+                  onGradeWorkbook={handleGradeExcelWorkbook}
                 />
               )}
             </>

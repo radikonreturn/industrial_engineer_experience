@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.database import Base, SessionLocal, engine
 from app.models import (
     BomItem,
+    ExcelSubmission,
     Item,
     ItemType,
     Machine,
@@ -36,6 +37,7 @@ def reset_and_seed_db(db: Session) -> None:
     """Wipe all transactional & master records and re-seed the pilot scenario."""
     try:
         # Delete in dependency-safe order to respect SQLite foreign key constraints
+        db.execute(delete(ExcelSubmission))
         db.execute(delete(StockMovement))
         db.execute(delete(WorkOrder))
         db.execute(delete(PurchaseOrder))

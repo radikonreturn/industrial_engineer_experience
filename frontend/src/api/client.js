@@ -53,6 +53,19 @@ export const erpApi = {
     api.post('/work-orders', payload).then((r) => r.data),
   updateWorkOrderStatus: (woId, status) =>
     api.patch(`/work-orders/${woId}/status`, { status }).then((r) => r.data),
+
+  downloadExcelTemplate: () =>
+    api.get('/excel/template', { responseType: 'blob' }),
+  gradeExcelSubmission: (file) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    return api
+      .post('/excel/grade', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      })
+      .then((r) => r.data);
+  },
+  getExcelSubmissions: () => api.get('/excel/submissions').then((r) => r.data),
 };
 
 export default api;

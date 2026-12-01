@@ -8,6 +8,7 @@ from typing import Any
 
 from sqlalchemy import (
     JSON,
+    Boolean,
     DateTime,
     Enum as SqlEnum,
     Float,
@@ -62,6 +63,13 @@ class WorkOrderStatus(str, enum.Enum):
     PLANNED = "PLANNED"
     IN_PROGRESS = "IN_PROGRESS"
     COMPLETED = "COMPLETED"
+
+
+class ExcelSubmissionStatus(str, enum.Enum):
+    """Lifecycle status of an exported/graded Excel workbook submission."""
+
+    GENERATED = "GENERATED"
+    GRADED = "GRADED"
 
 
 class Item(Base):
@@ -232,3 +240,30 @@ class StockMovement(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=utc_now)
 
     item: Mapped[Item] = relationship("Item")
+
+
+class ExcelSubmission(Base):
+    """Tracks dynamically generated Excel templates and their dual-layer grading results."""
+
+    __tablename__ = "excel_submissions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    session_id: Mapped[str] = mapped_column(
+        String(64), unique=True, index=True, nullable=False
+    )
+    filename: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    status: Mapped[ExcelSubmissionStatus] = mapped_column(
+        SqlEnum(ExcelSubmissionStatus),
+        nullable=False,
+        default=ExcelSubmissionStatus.GENERATED,
+    )
+    score: Mapped[float | None] = mapped_column(Float, nullable=True)
+    passed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    expected_snapshot: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    feedback_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now
+    )
+    graded_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
