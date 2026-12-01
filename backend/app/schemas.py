@@ -8,11 +8,14 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.models import (
+    CrisisEventStatus,
+    CrisisEventType,
     ExcelSubmissionStatus,
     ItemType,
     MachineStatus,
     PurchaseOrderStatus,
     SalesOrderStatus,
+    SimulationStatus,
     WorkOrderStatus,
 )
 
@@ -103,6 +106,7 @@ class SalesOrderRead(BaseModel):
     available_stock: float
     quantity: int
     due_day: int
+    fulfilled_day: int | None = None
     status: SalesOrderStatus
 
 
@@ -258,3 +262,133 @@ class ExcelSubmissionListItem(BaseModel):
     summary: ExcelGradeSummary | None = None
     global_warning: str | None = None
     cells: list[ExcelCellGrade] | None = None
+
+
+class SandboxResetRequest(BaseModel):
+    """Optional request payload to reset the sandbox into a specific sector."""
+
+    sector: str | None = None
+
+
+class SectorSwitchRequest(BaseModel):
+    """Request payload for switching the active factory sector."""
+
+    sector: str
+
+
+class SectorInfo(BaseModel):
+    """Metadata describing an available playable factory sector."""
+
+    key: str
+    name: str
+    short_label: str
+    mission_summary: str
+
+
+class CrisisOption(BaseModel):
+    """Single actionable response option presented to the student for a crisis."""
+
+    key: str
+    label: str
+    description: str
+    cost_impact_tl: float = 0.0
+    capacity_note: str = ""
+
+
+class CrisisEventRead(BaseModel):
+    """Serialized crisis event including structured student resolution options."""
+
+    id: int
+    sector: str
+    trigger_day: int
+    code: str
+    title: str
+    description: str
+    event_type: CrisisEventType
+    status: CrisisEventStatus
+    payload_json: dict[str, Any]
+    selected_action: str | None = None
+    options: list[CrisisOption] = []
+
+
+class CrisisResolveRequest(BaseModel):
+    """Request payload selecting a student action for an active crisis."""
+
+    action_key: str
+
+
+class OeeBreakdown(BaseModel):
+    """Components of Overall Equipment Effectiveness (OEE)."""
+
+    availability_pct: float
+    performance_pct: float
+    quality_pct: float
+    oee_pct: float
+    planned_capacity_hours: float
+    downtime_hours: float
+    completed_production_hours: float
+    required_production_hours: float
+
+
+class CostBreakdown(BaseModel):
+    """Weekly financial cost breakdown in Turkish Lira (TL)."""
+
+    material_consumption_cost: float
+    machine_operating_cost: float
+    crisis_extra_cost: float
+    late_delivery_penalty: float
+    total_cost: float
+
+
+class OrderOtdItem(BaseModel):
+    """Per-order delivery audit line for the Factory Scorecard."""
+
+    order_no: str
+    customer_name: str
+    item_code: str
+    quantity: int
+    due_day: int
+    fulfilled_day: int | None = None
+    status: str
+    on_time: bool
+
+
+class FactoryScorecard(BaseModel):
+    """Comprehensive end-of-week Industrial Engineering Factory Scorecard."""
+
+    sector_key: str
+    sector_name: str
+    otd_pct: float
+    on_time_orders: int
+    total_orders: int
+    oee: OeeBreakdown
+    costs: CostBreakdown
+    erp_score: float
+    excel_score: float | None = None
+    final_score: float
+    grade: str
+    passed: bool
+    excel_note: str | None = None
+    critical_raw_materials_remaining: int
+    orders_audit: list[OrderOtdItem]
+    crises_handled: int
+    total_crises: int
+
+
+class SimulationStateRead(BaseModel):
+    """Full live simulation state returned to the ERP shell and Scorecard view."""
+
+    active_sector: str
+    sector_name: str
+    sector_short_label: str
+    mission_summary: str
+    available_sectors: list[SectorInfo]
+    current_day: int
+    max_days: int = 5
+    status: SimulationStatus
+    extra_costs: float
+    downtime_hours: float
+    active_crises: list[CrisisEventRead]
+    all_crises: list[CrisisEventRead]
+    scorecard: FactoryScorecard | None = None
+    live_preview: FactoryScorecard | None = None

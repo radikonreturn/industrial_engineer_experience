@@ -3,7 +3,7 @@
 from collections.abc import Generator
 from pathlib import Path
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -45,3 +45,16 @@ def get_db() -> Generator[Session, None, None]:
         yield db
     finally:
         db.close()
+
+
+def ensure_schema_migrations() -> None:
+    """Apply idempotent SQLite column migrations for existing Phase 1/2 databases."""
+    with engine.begin() as conn:
+        cols = {
+            row[1]
+            for row in conn.execute(text("PRAGMA table_info(sales_orders)")).fetchall()
+        }
+        if cols and "fulfilled_day" not in cols:
+            conn.execute(
+                text("ALTER TABLE sales_orders ADD COLUMN fulfilled_day INTEGER")
+            )

@@ -6,6 +6,7 @@ import {
   Factory,
   ShoppingCart,
   FileSpreadsheet,
+  BarChart3,
 } from 'lucide-react';
 
 export const NAV_ITEMS = [
@@ -15,9 +16,10 @@ export const NAV_ITEMS = [
   { id: 'production', label: 'Üretim & İş Emirleri', icon: Factory },
   { id: 'purchasing', label: 'Satın Alma', icon: ShoppingCart },
   { id: 'excel', label: 'Excel Planlama', icon: FileSpreadsheet },
+  { id: 'scorecard', label: 'Fabrika Karnesi', icon: BarChart3 },
 ];
 
-export default function Sidebar({ activeTab, onSelectTab }) {
+export default function Sidebar({ activeTab, onSelectTab, sectorName }) {
   return (
     <aside className="fixed inset-y-0 left-0 z-30 flex w-60 flex-col border-r border-zinc-200 bg-white">
       {/* Text-only brand header */}
@@ -63,11 +65,11 @@ export default function Sidebar({ activeTab, onSelectTab }) {
 
       {/* Subtle operational spec footer */}
       <div className="border-t border-zinc-200 px-5 py-3">
-        <p className="text-[11px] font-medium text-zinc-500">
-          3 Vardiya · 8 Saat · 5 Gün
+        <p className="truncate text-[11px] font-medium text-zinc-700">
+          {sectorName || 'Plastik Enjeksiyon'}
         </p>
         <p className="mt-0.5 font-mono text-[11px] text-zinc-400 tabular-nums">
-          Kapasite: 120,0 saat / hafta
+          3 Vardiya · 120 saat / hafta
         </p>
       </div>
     </aside>

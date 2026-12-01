@@ -66,6 +66,17 @@ export const erpApi = {
       .then((r) => r.data);
   },
   getExcelSubmissions: () => api.get('/excel/submissions').then((r) => r.data),
+
+  getSimulationState: () => api.get('/simulation/state').then((r) => r.data),
+  advanceSimulationDay: () =>
+    api.post('/simulation/advance-day').then((r) => r.data),
+  resolveCrisis: (crisisId, actionKey) =>
+    api
+      .post(`/simulation/crises/${crisisId}/resolve`, { action_key: actionKey })
+      .then((r) => r.data),
+  finishSimulationWeek: () => api.post('/simulation/finish').then((r) => r.data),
+  switchSector: (sector) =>
+    api.post('/simulation/switch-sector', { sector }).then((r) => r.data),
 };
 
 export default api;

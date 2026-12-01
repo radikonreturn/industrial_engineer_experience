@@ -17,6 +17,7 @@ from app.models import (
     PurchaseOrderStatus,
     SalesOrder,
     SalesOrderStatus,
+    SimulationState,
     StockMovement,
     WorkOrder,
     WorkOrderStatus,
@@ -73,6 +74,7 @@ def serialize_sales_order(so: SalesOrder) -> SalesOrderRead:
         available_stock=round(so.item.current_stock, 4),
         quantity=so.quantity,
         due_day=so.due_day,
+        fulfilled_day=so.fulfilled_day,
         status=so.status,
     )
 
@@ -386,8 +388,11 @@ def fulfill_sales_order(db: Session, so_id: int) -> SalesOrderRead:
         )
 
     try:
+        sim = db.scalars(select(SimulationState).limit(1)).first()
+        current_day = sim.current_day if sim else 1
         so.item.current_stock = round(so.item.current_stock - so.quantity, 4)
         so.status = SalesOrderStatus.FULFILLED
+        so.fulfilled_day = current_day
         db.add(
             StockMovement(
                 item_id=so.item_id,

@@ -3,6 +3,7 @@ import { erpApi, extractApiError } from './api/client';
 import Sidebar, { NAV_ITEMS } from './components/Sidebar';
 import Header from './components/Header';
 import ConfirmModal from './components/ConfirmModal';
+import CrisisModal from './components/CrisisModal';
 import ToastContainer from './components/ToastContainer';
 import DashboardView from './views/DashboardView';
 import InventoryView from './views/InventoryView';
@@ -10,6 +11,7 @@ import BomMoldsView from './views/BomMoldsView';
 import ProductionView from './views/ProductionView';
 import PurchasingView from './views/PurchasingView';
 import ExcelPlanningView from './views/ExcelPlanningView';
+import ScorecardView from './views/ScorecardView';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('dashboard');
@@ -20,11 +22,16 @@ export default function App() {
   const [workOrders, setWorkOrders] = useState([]);
   const [purchaseOrders, setPurchaseOrders] = useState([]);
   const [excelSubmissions, setExcelSubmissions] = useState([]);
+  const [simulation, setSimulation] = useState(null);
 
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isResetModalOpen, setIsResetModalOpen] = useState(false);
   const [isResetting, setIsResetting] = useState(false);
+  const [isAdvancing, setIsAdvancing] = useState(false);
+  const [isSwitchingSector, setIsSwitchingSector] = useState(false);
+  const [activeCrisisModal, setActiveCrisisModal] = useState(null);
+  const [isResolvingCrisis, setIsResolvingCrisis] = useState(false);
   const [toasts, setToasts] = useState([]);
 
   const activeNav = NAV_ITEMS.find((n) => n.id === activeTab);
@@ -50,16 +57,25 @@ export default function App() {
         setIsLoading(true);
       }
       try {
-        const [dashRes, itemsRes, bomsRes, machinesRes, woRes, poRes, excelRes] =
-          await Promise.all([
-            erpApi.getDashboard(),
-            erpApi.getItems(),
-            erpApi.getBoms(),
-            erpApi.getMachines(),
-            erpApi.getWorkOrders(),
-            erpApi.getPurchaseOrders(),
-            erpApi.getExcelSubmissions(),
-          ]);
+        const [
+          dashRes,
+          itemsRes,
+          bomsRes,
+          machinesRes,
+          woRes,
+          poRes,
+          excelRes,
+          simRes,
+        ] = await Promise.all([
+          erpApi.getDashboard(),
+          erpApi.getItems(),
+          erpApi.getBoms(),
+          erpApi.getMachines(),
+          erpApi.getWorkOrders(),
+          erpApi.getPurchaseOrders(),
+          erpApi.getExcelSubmissions(),
+          erpApi.getSimulationState(),
+        ]);
 
         setDashboard(dashRes);
         setItems(itemsRes);
@@ -68,6 +84,8 @@ export default function App() {
         setWorkOrders(woRes);
         setPurchaseOrders(poRes);
         setExcelSubmissions(excelRes);
+        setSimulation(simRes);
+        return simRes;
       } catch (err) {
         pushToast(
           'error',
@@ -77,6 +95,7 @@ export default function App() {
             'Sunucu verileri alınamadı. Backend servisinin çalıştığından emin olun.'
           )
         );
+        return null;
       } finally {
         setIsLoading(false);
         setIsRefreshing(false);
@@ -95,11 +114,94 @@ export default function App() {
       const res = await erpApi.resetSandbox();
       await fetchAllData({ silent: true });
       setIsResetModalOpen(false);
+      setActiveCrisisModal(null);
       pushToast('success', 'Sandbox Sıfırlandı', res.message);
     } catch (err) {
       pushToast('error', 'Sıfırlama Başarısız', extractApiError(err));
     } finally {
       setIsResetting(false);
+    }
+  };
+
+  const handleSwitchSector = async (sectorKey) => {
+    setIsSwitchingSector(true);
+    try {
+      const simRes = await erpApi.switchSector(sectorKey);
+      await fetchAllData({ silent: true });
+      setActiveCrisisModal(null);
+      pushToast(
+        'info',
+        'Sektör Değiştirildi',
+        `${simRes.sector_name} senaryosu (Gün 1 / 5) yüklendi.`
+      );
+    } catch (err) {
+      pushToast('error', 'Sektör Değiştirilemedi', extractApiError(err));
+    } finally {
+      setIsSwitchingSector(false);
+    }
+  };
+
+  const handleAdvanceDay = async () => {
+    setIsAdvancing(true);
+    try {
+      const simRes = await erpApi.advanceSimulationDay();
+      await fetchAllData({ silent: true });
+      if (simRes.active_crises && simRes.active_crises.length > 0) {
+        const triggered = simRes.active_crises[0];
+        setActiveCrisisModal(triggered);
+        pushToast(
+          'error',
+          `Gün ${simRes.current_day} · Kriz Tetiklendi`,
+          `${triggered.code}: ${triggered.title}`
+        );
+      } else {
+        pushToast(
+          'info',
+          `Gün ${simRes.current_day} / ${simRes.max_days}`,
+          'Simülasyon bir sonraki iş gününe ilerletildi.'
+        );
+      }
+    } catch (err) {
+      pushToast('error', 'Gün İlerletilemedi', extractApiError(err));
+    } finally {
+      setIsAdvancing(false);
+    }
+  };
+
+  const handleResolveCrisis = async (crisisId, actionKey) => {
+    setIsResolvingCrisis(true);
+    try {
+      await erpApi.resolveCrisis(crisisId, actionKey);
+      await fetchAllData({ silent: true });
+      setActiveCrisisModal(null);
+      pushToast(
+        'success',
+        'Kriz Kararı Uygulandı',
+        'Operasyonel değişiklikler fabrika planına işlendi.'
+      );
+    } catch (err) {
+      pushToast('error', 'Kriz Çözülemedi', extractApiError(err));
+    } finally {
+      setIsResolvingCrisis(false);
+    }
+  };
+
+  const handleFinishWeek = async () => {
+    setIsAdvancing(true);
+    try {
+      const simRes = await erpApi.finishSimulationWeek();
+      await fetchAllData({ silent: true });
+      setActiveTab('scorecard');
+      const finalScore = simRes.scorecard?.final_score ?? 0;
+      pushToast(
+        simRes.scorecard?.passed ? 'success' : 'info',
+        'Hafta Tamamlandı',
+        `Fabrika Karnesi oluşturuldu. Genel Final Puanı: ${finalScore.toFixed(1)} / 100`
+      );
+    } catch (err) {
+      pushToast('error', 'Hafta Bitirilemedi', extractApiError(err));
+    } finally {
+      setIsAdvancing(false);
     }
   };
 
@@ -188,13 +290,17 @@ export default function App() {
   const handleDownloadExcelTemplate = async () => {
     try {
       const response = await erpApi.downloadExcelTemplate();
+      const filename =
+        simulation?.active_sector === 'food_bottling'
+          ? 'Gida_Dolum_Planlama_Sablonu.xlsx'
+          : 'Plastik_Enjeksiyon_Planlama_Sablonu.xlsx';
       const blob = new Blob([response.data], {
         type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       });
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = 'Plastik_Enjeksiyon_Planlama_Sablonu.xlsx';
+      link.download = filename;
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -212,8 +318,7 @@ export default function App() {
   const handleGradeExcelWorkbook = async (file) => {
     try {
       const report = await erpApi.gradeExcelSubmission(file);
-      const history = await erpApi.getExcelSubmissions();
-      setExcelSubmissions(history);
+      await fetchAllData({ silent: true });
       pushToast(
         report.passed ? 'success' : 'info',
         report.passed ? 'Doğrulama Başarılı' : 'Doğrulama Tamamlandı',
@@ -230,14 +335,27 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-zinc-50 text-zinc-950">
-      <Sidebar activeTab={activeTab} onSelectTab={setActiveTab} />
+      <Sidebar
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        sectorName={simulation?.sector_name}
+      />
 
       <div className="pl-60">
         <Header
           pageTitle={pageTitle}
+          simulation={simulation}
+          onSwitchSector={handleSwitchSector}
+          onAdvanceDay={handleAdvanceDay}
+          onFinishWeek={handleFinishWeek}
+          onOpenActiveCrisis={() =>
+            setActiveCrisisModal(simulation?.active_crises?.[0] || null)
+          }
           onOpenResetModal={() => setIsResetModalOpen(true)}
           onRefresh={() => fetchAllData({ silent: true })}
           isRefreshing={isRefreshing}
+          isAdvancing={isAdvancing}
+          isSwitchingSector={isSwitchingSector}
         />
 
         <main className="mx-auto max-w-[1280px] px-6 py-6">
@@ -253,7 +371,9 @@ export default function App() {
               {activeTab === 'dashboard' && (
                 <DashboardView
                   dashboard={dashboard}
+                  simulation={simulation}
                   onFulfillOrder={handleFulfillOrder}
+                  onOpenCrisis={(cr) => setActiveCrisisModal(cr)}
                   onNavigate={setActiveTab}
                 />
               )}
@@ -283,15 +403,34 @@ export default function App() {
                   onGradeWorkbook={handleGradeExcelWorkbook}
                 />
               )}
+              {activeTab === 'scorecard' && (
+                <ScorecardView
+                  simulation={simulation}
+                  onFinishWeek={handleFinishWeek}
+                  onOpenCrisis={(cr) => setActiveCrisisModal(cr)}
+                  onOpenResetModal={() => setIsResetModalOpen(true)}
+                  isFinishing={isAdvancing}
+                />
+              )}
             </>
           )}
         </main>
       </div>
 
+      <CrisisModal
+        crisis={activeCrisisModal}
+        isOpen={Boolean(activeCrisisModal)}
+        isResolving={isResolvingCrisis}
+        onResolve={handleResolveCrisis}
+        onClose={() => setActiveCrisisModal(null)}
+      />
+
       <ConfirmModal
         isOpen={isResetModalOpen}
         title="Sandbox'ı Sıfırla"
-        message="Tüm iş emirleri, satın alma kayıtları, stok hareketleri ve Excel gönderimleri silinerek Plastik Enjeksiyon Hafta 1 başlangıç verileri geri yüklenecektir. Devam edilsin mi?"
+        message={`Tüm iş emirleri, satın alma kayıtları, stok hareketleri, kriz kararları ve Excel gönderimleri silinerek ${
+          simulation?.sector_name || 'aktif sektör'
+        } başlangıç verileri (Gün 1 / 5) geri yüklenecektir. Devam edilsin mi?`}
         confirmLabel="Sıfırla"
         cancelLabel="Vazgeç"
         isLoading={isResetting}

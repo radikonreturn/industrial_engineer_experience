@@ -72,6 +72,29 @@ class ExcelSubmissionStatus(str, enum.Enum):
     GRADED = "GRADED"
 
 
+class SimulationStatus(str, enum.Enum):
+    """Lifecycle status of a 5-day factory simulation run."""
+
+    RUNNING = "RUNNING"
+    COMPLETED = "COMPLETED"
+
+
+class CrisisEventType(str, enum.Enum):
+    """Category of mid-week factory disruption."""
+
+    MACHINE_BREAKDOWN = "MACHINE_BREAKDOWN"
+    URGENT_ORDER = "URGENT_ORDER"
+    SUPPLIER_DELAY = "SUPPLIER_DELAY"
+
+
+class CrisisEventStatus(str, enum.Enum):
+    """Resolution lifecycle of a factory crisis event."""
+
+    PENDING = "PENDING"
+    ACTIVE = "ACTIVE"
+    RESOLVED = "RESOLVED"
+
+
 class Item(Base):
     """Master item table covering raw materials, packaging, and finished goods."""
 
@@ -170,6 +193,7 @@ class SalesOrder(Base):
     )
     quantity: Mapped[int] = mapped_column(Integer, nullable=False)
     due_day: Mapped[int] = mapped_column(Integer, nullable=False)
+    fulfilled_day: Mapped[int | None] = mapped_column(Integer, nullable=True)
     status: Mapped[SalesOrderStatus] = mapped_column(
         SqlEnum(SalesOrderStatus), nullable=False, default=SalesOrderStatus.OPEN
     )
@@ -267,3 +291,42 @@ class ExcelSubmission(Base):
     graded_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+
+
+class SimulationState(Base):
+    """Singleton state tracking the active sector, simulation day (1-5), and final scorecard."""
+
+    __tablename__ = "simulation_state"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    active_sector: Mapped[str] = mapped_column(
+        String(50), nullable=False, default="plastic_injection"
+    )
+    current_day: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    status: Mapped[SimulationStatus] = mapped_column(
+        SqlEnum(SimulationStatus), nullable=False, default=SimulationStatus.RUNNING
+    )
+    extra_costs: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    downtime_hours: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    scorecard_json: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+
+
+class CrisisEvent(Base):
+    """Dynamic mid-week factory disruption triggered during day progression."""
+
+    __tablename__ = "crisis_events"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    sector: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
+    trigger_day: Mapped[int] = mapped_column(Integer, nullable=False)
+    code: Mapped[str] = mapped_column(String(50), nullable=False, index=True)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str] = mapped_column(String(1000), nullable=False)
+    event_type: Mapped[CrisisEventType] = mapped_column(
+        SqlEnum(CrisisEventType), nullable=False
+    )
+    status: Mapped[CrisisEventStatus] = mapped_column(
+        SqlEnum(CrisisEventStatus), nullable=False, default=CrisisEventStatus.PENDING
+    )
+    payload_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    selected_action: Mapped[str | None] = mapped_column(String(255), nullable=True)

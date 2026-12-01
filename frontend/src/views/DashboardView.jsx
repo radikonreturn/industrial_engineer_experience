@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Truck, Check, ArrowRight } from 'lucide-react';
+import { Truck, Check, ArrowRight, AlertTriangle } from 'lucide-react';
 import StatusBadge from '../components/StatusBadge';
 import { Button, Card, SectionHeader } from '../components/ui';
 
@@ -20,7 +20,13 @@ function formatDateTime(isoString) {
   });
 }
 
-export default function DashboardView({ dashboard, onFulfillOrder, onNavigate }) {
+export default function DashboardView({
+  dashboard,
+  simulation,
+  onFulfillOrder,
+  onOpenCrisis,
+  onNavigate,
+}) {
   const [fulfillingId, setFulfillingId] = useState(null);
 
   if (!dashboard) {
@@ -71,22 +77,48 @@ export default function DashboardView({ dashboard, onFulfillOrder, onNavigate })
     },
   ];
 
+  const activeCrisis = simulation?.active_crises?.[0] || null;
+
   return (
     <div className="space-y-5">
+      {/* Active Crisis Banner */}
+      {activeCrisis && (
+        <div className="flex flex-col justify-between gap-3 rounded-lg border border-red-200/80 border-l-2 border-l-red-600 bg-red-50 px-5 py-3.5 sm:flex-row sm:items-center">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle
+              strokeWidth={1.75}
+              className="mt-0.5 h-4 w-4 shrink-0 text-red-600"
+            />
+            <div>
+              <p className="text-xs font-semibold text-red-800">
+                Aktif Kriz · {activeCrisis.code} — {activeCrisis.title}
+              </p>
+              <p className="mt-0.5 text-xs text-red-700/90">
+                {activeCrisis.description}
+              </p>
+            </div>
+          </div>
+          <Button
+            type="button"
+            variant="danger"
+            onClick={() => onOpenCrisis(activeCrisis)}
+            className="shrink-0"
+          >
+            Krize Müdahale Et
+          </Button>
+        </div>
+      )}
+
       {/* Compact Scenario Brief */}
       <div className="flex flex-col justify-between gap-4 rounded-lg border border-zinc-200 border-l-2 border-l-zinc-900 bg-white px-5 py-4 lg:flex-row lg:items-center">
         <div className="space-y-1">
           <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
-            Hafta 1 Planlama Görevi
+            {simulation?.sector_name || 'Plastik Enjeksiyon'} · Hafta 1 Görevi (Gün{' '}
+            {simulation?.current_day ?? 1} / 5)
           </p>
           <p className="max-w-3xl text-sm leading-relaxed text-zinc-700">
-            <span className="font-mono text-xs font-semibold text-zinc-950">SIP-101</span>{' '}
-            (25.000 <span className="font-mono text-xs">MM-KLP</span>),{' '}
-            <span className="font-mono text-xs font-semibold text-zinc-950">SIP-102</span>{' '}
-            (8.000 <span className="font-mono text-xs">MM-BUAT</span>) ve{' '}
-            <span className="font-mono text-xs font-semibold text-zinc-950">SIP-103</span>{' '}
-            (4.000 <span className="font-mono text-xs">MM-FLT</span>) siparişlerini teslim günlerine göre planlayın.
-            Eksik hammaddeleri tedarik edin, tonaja uygun preslere iş emri atayın ve mamulleri sevk edin.
+            {simulation?.mission_summary ||
+              'Müşteri siparişlerini teslim günlerine göre planlayın, eksik hammaddeleri tedarik edin, makine kapasitelerini koruyarak üretimi tamamlayın ve sevk edin.'}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">

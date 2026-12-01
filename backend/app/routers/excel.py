@@ -15,21 +15,24 @@ from app.schemas import (
     ExcelGradeSummary,
     ExcelSubmissionListItem,
 )
+from app.seed import get_active_sector_key
+from sectors import get_sector_definition
 from services.excel_generator import generate_planning_template
 from services.excel_grader import grade_uploaded_workbook
 
 router = APIRouter(tags=["Excel Planning & Grading"])
 
-TEMPLATE_FILENAME = "Plastik_Enjeksiyon_Planlama_Sablonu.xlsx"
 XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
 @router.get("/template")
 def download_excel_template(db: Session = Depends(get_db)) -> StreamingResponse:
     """Generate a fresh, cell-protected Excel template from live sandbox state."""
+    sector_def = get_sector_definition(get_active_sector_key(db))
+    filename = sector_def.get("excel_filename", "Plastik_Enjeksiyon_Planlama_Sablonu.xlsx")
     workbook_stream, submission = generate_planning_template(db)
     headers = {
-        "Content-Disposition": f'attachment; filename="{TEMPLATE_FILENAME}"',
+        "Content-Disposition": f'attachment; filename="{filename}"',
         "X-Excel-Session-Id": submission.session_id,
     }
     return StreamingResponse(workbook_stream, media_type=XLSX_MIME, headers=headers)
