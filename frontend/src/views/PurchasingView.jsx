@@ -2,23 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Plus, PackageCheck, Check, AlertCircle } from 'lucide-react';
 import StatusBadge from '../components/StatusBadge';
 import { Button, Card, INPUT_CLASS, SectionHeader } from '../components/ui';
-
-function formatNumber(val, decimals = 2) {
-  return Number(val).toLocaleString('tr-TR', {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: decimals,
-  });
-}
-
-function formatDateTime(isoString) {
-  if (!isoString) return '-';
-  return new Date(isoString).toLocaleString('tr-TR', {
-    day: '2-digit',
-    month: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-}
+import { useI18n } from '../i18n/I18nProvider';
 
 export default function PurchasingView({
   items,
@@ -29,6 +13,7 @@ export default function PurchasingView({
   onCreatePurchaseOrder,
   onReceivePurchaseOrder,
 }) {
+  const { t, formatNumber } = useI18n();
   const purchasableItems = useMemo(
     () =>
       items.filter(
@@ -122,14 +107,14 @@ export default function PurchasingView({
       {/* Top Action Card: Create Purchase Order with Supplier & MOQ */}
       <Card>
         <SectionHeader
-          title="Yeni Satın Alma Siparişi"
-          subtitle="Standart (düşük maliyet, yüksek MOQ) veya Ekspres (1 gün teslim, %20 fiyat farkı, %50 MOQ) tedarikçi seçin."
+          title={t('purchasing.createForm.title')}
+          subtitle={t('purchasing.createForm.subtitle')}
         />
         <form onSubmit={handleCreate} className="space-y-3 p-4">
           <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
             <div className="md:col-span-4">
               <label className="mb-1.5 block text-xs font-medium text-zinc-700">
-                Malzeme (Hammadde / Ambalaj)
+                {t('purchasing.createForm.materialLabel')}
               </label>
               <select
                 value={effectiveItemId}
@@ -139,10 +124,12 @@ export default function PurchasingView({
               >
                 {purchasableItems.map((item) => {
                   const crit =
-                    item.current_stock < item.safety_stock ? ' [Kritik]' : '';
+                    item.current_stock < item.safety_stock
+                      ? ` [${t('purchasing.createForm.criticalTag')}]`
+                      : '';
                   return (
                     <option key={item.id} value={item.id}>
-                      {item.code} – {item.name} (Stok:{' '}
+                      {item.code} – {item.name} ({t('purchasing.createForm.stockLabel')}:{' '}
                       {formatNumber(item.current_stock, 0)} {item.unit})
                       {crit}
                     </option>
@@ -153,7 +140,7 @@ export default function PurchasingView({
 
             <div className="md:col-span-4">
               <label className="mb-1.5 block text-xs font-medium text-zinc-700">
-                Tedarikçi
+                {t('purchasing.createForm.supplierLabel')}
               </label>
               <select
                 value={effectiveSupplierId}
@@ -163,13 +150,19 @@ export default function PurchasingView({
               >
                 {suppliers.map((sup) => {
                   const sq = sqById[sup.id];
-                  const qcLabel = sq ? ` · Kalite %${sq.acceptance_pct}` : '';
+                  const qcLabel = sq
+                    ? ` · ${t('purchasing.createForm.supplierQuality', {
+                        pct: sq.acceptance_pct,
+                      })}`
+                    : '';
                   return (
                     <option key={sup.id} value={sup.id}>
-                      {sup.name} · {sup.lead_time_days} gün ·{' '}
+                      {sup.name} · {sup.lead_time_days} {t('common.unitDays')} ·{' '}
                       {sup.price_multiplier > 1
-                        ? `+%${Math.round((sup.price_multiplier - 1) * 100)} fiyat`
-                        : 'Normal fiyat'}
+                        ? t('purchasing.createForm.pricePremium', {
+                            pct: Math.round((sup.price_multiplier - 1) * 100),
+                          })
+                        : t('purchasing.createForm.priceStandard')}
                       {qcLabel}
                     </option>
                   );
@@ -179,7 +172,9 @@ export default function PurchasingView({
 
             <div className="md:col-span-2">
               <label className="mb-1.5 block text-xs font-medium text-zinc-700">
-                Miktar ({selectedItem?.unit || 'birim'})
+                {t('purchasing.createForm.quantityLabel', {
+                  unit: selectedItem?.unit || t('purchasing.createForm.defaultUnit'),
+                })}
               </label>
               <input
                 type="number"
@@ -201,7 +196,7 @@ export default function PurchasingView({
                 className="w-full"
               >
                 <Plus strokeWidth={1.75} className="h-4 w-4" />
-                {submitting ? 'Kaydediliyor...' : 'Sipariş Ver'}
+                {submitting ? t('common.saving') : t('purchasing.createForm.submit')}
               </Button>
             </div>
           </div>
@@ -210,11 +205,11 @@ export default function PurchasingView({
             <div className="flex items-center gap-2 rounded-md border border-red-200/80 bg-red-50 px-3 py-2 text-xs text-red-700">
               <AlertCircle strokeWidth={1.75} className="h-4 w-4 shrink-0" />
               <span>
-                Girilen miktar seçilen tedarikçi için minimum sipariş miktarının (MOQ:{' '}
+                {t('purchasing.createForm.belowMoqBefore')}{' '}
                 <strong className="font-mono">
                   {formatNumber(effectiveMoq, 0)} {selectedItem?.unit}
                 </strong>
-                ) altında.
+                {t('purchasing.createForm.belowMoqAfter')}
               </span>
             </div>
           )}
@@ -222,25 +217,25 @@ export default function PurchasingView({
           {selectedItem && (
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t border-zinc-100 pt-3 text-xs text-zinc-500 tabular-nums">
               <span>
-                Mevcut:{' '}
+                {t('purchasing.createForm.currentStock')}:{' '}
                 <strong className="font-medium text-zinc-900">
                   {formatNumber(selectedItem.current_stock, 2)} {selectedItem.unit}
                 </strong>
               </span>
               <span>
-                Efektif MOQ:{' '}
+                {t('purchasing.createForm.effectiveMoq')}:{' '}
                 <strong className="font-mono font-medium text-zinc-900">
                   {formatNumber(effectiveMoq, 0)} {selectedItem.unit}
                 </strong>
               </span>
               <span>
-                Tahmini Teslim:{' '}
+                {t('purchasing.createForm.estimatedDelivery')}:{' '}
                 <strong className="font-mono font-medium text-zinc-900">
-                  Gün {deliveryDay} ({leadDays} gün)
+                  {t('common.unitDayCap')} {deliveryDay} ({leadDays} {t('common.unitDays')})
                 </strong>
               </span>
               <span className="ml-auto font-mono font-semibold text-zinc-950">
-                Toplam: ₺{formatNumber(estimatedTotal, 2)}
+                {t('purchasing.createForm.totalLabel')}: ₺{formatNumber(estimatedTotal, 2)}
               </span>
             </div>
           )}
@@ -250,31 +245,33 @@ export default function PurchasingView({
       {/* Purchase Orders Table */}
       <Card>
         <SectionHeader
-          title="Satın Alma Siparişleri"
+          title={t('purchasing.ordersTable.title')}
           action={
             <span className="font-mono text-xs text-zinc-500 tabular-nums">
-              {purchaseOrders.length} kayıt
+              {t('purchasing.ordersTable.recordCount', {
+                count: purchaseOrders.length,
+              })}
             </span>
           }
         />
 
         {purchaseOrders.length === 0 ? (
           <div className="px-4 py-10 text-center text-xs text-zinc-500">
-            Henüz satın alma siparişi bulunmuyor.
+            {t('purchasing.ordersTable.empty')}
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-zinc-200 bg-zinc-50/80 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
                 <tr>
-                  <th className="px-4 py-2.5">Sipariş No</th>
-                  <th className="px-4 py-2.5">Malzeme</th>
-                  <th className="px-4 py-2.5">Tedarikçi</th>
-                  <th className="px-4 py-2.5 text-right">Miktar</th>
-                  <th className="px-4 py-2.5 text-right">Toplam Maliyet</th>
-                  <th className="px-4 py-2.5 text-center">Teslim</th>
-                  <th className="px-4 py-2.5 text-center">Durum</th>
-                  <th className="px-4 py-2.5 text-right">İşlem</th>
+                  <th className="px-4 py-2.5">{t('purchasing.table.poNo')}</th>
+                  <th className="px-4 py-2.5">{t('purchasing.table.material')}</th>
+                  <th className="px-4 py-2.5">{t('purchasing.table.supplier')}</th>
+                  <th className="px-4 py-2.5 text-right">{t('purchasing.table.quantity')}</th>
+                  <th className="px-4 py-2.5 text-right">{t('purchasing.table.totalCost')}</th>
+                  <th className="px-4 py-2.5 text-center">{t('purchasing.table.delivery')}</th>
+                  <th className="px-4 py-2.5 text-center">{t('common.status')}</th>
+                  <th className="px-4 py-2.5 text-right">{t('common.actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100">
@@ -314,7 +311,9 @@ export default function PurchasingView({
                       ₺{formatNumber(po.total_cost, 2)}
                     </td>
                     <td className="px-4 py-2.5 text-center font-mono text-xs text-zinc-600 tabular-nums">
-                      {po.delivery_day ? `Gün ${po.delivery_day}` : `${po.lead_time_days}g`}
+                      {po.delivery_day
+                        ? `${t('common.unitDayCap')} ${po.delivery_day}`
+                        : `${po.lead_time_days}${t('purchasing.table.dayShort')}`}
                     </td>
                     <td className="px-4 py-2.5 text-center">
                       <StatusBadge value={po.status} />
@@ -328,9 +327,9 @@ export default function PurchasingView({
                             variant="secondary"
                             disabled={receivingId === po.id}
                             onClick={() => handleReceive(po, true)}
-                            title="Giriş kalite onayına gönder (onaylanmadan üretimde kullanılamaz)"
+                            title={t('purchasing.ordersTable.receiveToQcTooltip')}
                           >
-                            Kaliteye Al
+                            {t('purchasing.ordersTable.receiveToQc')}
                           </Button>
                           <Button
                             type="button"
@@ -343,13 +342,15 @@ export default function PurchasingView({
                               strokeWidth={1.75}
                               className="h-3.5 w-3.5"
                             />
-                            {receivingId === po.id ? 'İşleniyor...' : 'Teslim Al'}
+                            {receivingId === po.id
+                              ? t('purchasing.ordersTable.processing')
+                              : t('purchasing.ordersTable.receive')}
                           </Button>
                         </div>
                       ) : (
                         <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
                           <Check strokeWidth={1.75} className="h-3.5 w-3.5" />
-                          Stoğa İşlendi
+                          {t('purchasing.ordersTable.receivedToStock')}
                         </span>
                       )}
                     </td>

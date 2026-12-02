@@ -2,31 +2,26 @@ import React, { useMemo, useState } from 'react';
 import { Search } from 'lucide-react';
 import StatusBadge from '../components/StatusBadge';
 import { Card } from '../components/ui';
+import { useI18n } from '../i18n/I18nProvider';
 
 const FILTER_OPTIONS = [
-  { id: 'ALL', label: 'Tümü' },
-  { id: 'RAW_MATERIAL', label: 'Hammadde' },
-  { id: 'SEMI_FINISHED', label: 'Yarı Mamul' },
-  { id: 'FINISHED_GOOD', label: 'Mamul' },
-  { id: 'PACKAGING', label: 'Ambalaj' },
-  { id: 'SPARE_PART', label: 'Yedek Parça' },
+  { id: 'ALL', labelKey: 'inventory.filters.all' },
+  { id: 'RAW_MATERIAL', labelKey: 'inventory.filters.rawMaterial' },
+  { id: 'SEMI_FINISHED', labelKey: 'inventory.filters.semiFinished' },
+  { id: 'FINISHED_GOOD', labelKey: 'inventory.filters.finishedGood' },
+  { id: 'PACKAGING', labelKey: 'inventory.filters.packaging' },
+  { id: 'SPARE_PART', labelKey: 'inventory.filters.sparePart' },
 ];
 
 const COLOR_LABELS = {
-  BLACK: { label: 'Siyah', dot: 'bg-zinc-900' },
-  WHITE: { label: 'Beyaz', dot: 'bg-white border border-zinc-400' },
-  GRAY: { label: 'Gri', dot: 'bg-zinc-400' },
-  NATURAL: { label: 'Natürel', dot: 'bg-zinc-200 border border-zinc-300' },
+  BLACK: { labelKey: 'inventory.colors.black', dot: 'bg-zinc-900' },
+  WHITE: { labelKey: 'inventory.colors.white', dot: 'bg-white border border-zinc-400' },
+  GRAY: { labelKey: 'inventory.colors.gray', dot: 'bg-zinc-400' },
+  NATURAL: { labelKey: 'inventory.colors.natural', dot: 'bg-zinc-200 border border-zinc-300' },
 };
 
-function formatNumber(val, decimals = 2) {
-  return Number(val).toLocaleString('tr-TR', {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: decimals,
-  });
-}
-
 export default function InventoryView({ items }) {
+  const { t, formatNumber } = useI18n();
   const [selectedType, setSelectedType] = useState('ALL');
   const [query, setQuery] = useState('');
 
@@ -75,20 +70,22 @@ export default function InventoryView({ items }) {
                       : 'text-zinc-600 hover:text-zinc-950'
                   }`}
                 >
-                  {opt.label}
+                  {t(opt.labelKey)}
                 </button>
               );
             })}
           </div>
 
           <div className="flex items-center gap-2 text-xs text-zinc-500 tabular-nums">
-            <span>{filteredItems.length} kalem</span>
+            <span>{t('inventory.summary.itemsCount', { count: filteredItems.length })}</span>
             <span className="text-zinc-300">·</span>
             <span className={criticalCount > 0 ? 'font-medium text-red-700' : ''}>
-              {criticalCount} kritik
+              {t('inventory.summary.criticalCount', { count: criticalCount })}
             </span>
             <span className="text-zinc-300">·</span>
-            <span>Toplam ₺{formatNumber(totalValue, 2)}</span>
+            <span>
+              {t('inventory.summary.totalValue', { value: formatNumber(totalValue, 2) })}
+            </span>
           </div>
         </div>
 
@@ -101,7 +98,8 @@ export default function InventoryView({ items }) {
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="SKU veya malzeme ara..."
+            placeholder={t('inventory.searchPlaceholder')}
+            aria-label={t('inventory.searchPlaceholder')}
             className="h-8 w-full rounded-md border border-zinc-200 bg-white pr-3 pl-8 text-xs text-zinc-950 outline-none transition-colors placeholder:text-zinc-400 focus:border-zinc-900 focus:ring-1 focus:ring-zinc-900"
           />
         </div>
@@ -113,15 +111,15 @@ export default function InventoryView({ items }) {
           <table className="w-full text-left text-sm">
             <thead className="border-b border-zinc-200 bg-zinc-50/80 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
               <tr>
-                <th className="px-4 py-2.5">SKU</th>
-                <th className="px-4 py-2.5">Malzeme Adı</th>
-                <th className="px-4 py-2.5">Tür</th>
-                <th className="px-4 py-2.5">Reçine / Renk</th>
-                <th className="px-4 py-2.5 text-right">Mevcut Stok</th>
-                <th className="px-4 py-2.5 text-right">Emniyet</th>
-                <th className="px-4 py-2.5 text-right">MOQ</th>
-                <th className="px-4 py-2.5 text-right">Birim Maliyet</th>
-                <th className="px-4 py-2.5 text-center">Durum</th>
+                <th className="px-4 py-2.5">{t('inventory.table.colSku')}</th>
+                <th className="px-4 py-2.5">{t('inventory.table.colName')}</th>
+                <th className="px-4 py-2.5">{t('inventory.table.colType')}</th>
+                <th className="px-4 py-2.5">{t('inventory.table.colResinColor')}</th>
+                <th className="px-4 py-2.5 text-right">{t('inventory.table.colCurrentStock')}</th>
+                <th className="px-4 py-2.5 text-right">{t('inventory.table.colSafetyStock')}</th>
+                <th className="px-4 py-2.5 text-right">{t('inventory.table.colMoq')}</th>
+                <th className="px-4 py-2.5 text-right">{t('inventory.table.colUnitCost')}</th>
+                <th className="px-4 py-2.5 text-center">{t('common.status')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-100">
@@ -131,7 +129,7 @@ export default function InventoryView({ items }) {
                     colSpan={9}
                     className="px-4 py-8 text-center text-xs text-zinc-500"
                   >
-                    Filtreye uygun stok kalemi bulunamadı.
+                    {t('inventory.empty')}
                   </td>
                 </tr>
               ) : (
@@ -168,13 +166,13 @@ export default function InventoryView({ items }) {
                                 <span
                                   className={`h-2 w-2 rounded-full ${colorInfo.dot}`}
                                 />
-                                {colorInfo.label}
+                                {t(colorInfo.labelKey)}
                               </span>
                             )}
                           </div>
                         ) : specs.assembly_required ? (
                           <span className="font-mono text-[11px] text-zinc-500">
-                            Montaj Seti
+                            {t('inventory.assemblyKit')}
                           </span>
                         ) : (
                           <span className="text-xs text-zinc-400">—</span>
@@ -193,12 +191,16 @@ export default function InventoryView({ items }) {
                           <div className="mt-0.5 font-mono text-[10px]">
                             {item.pending_qc_stock > 0 && (
                               <span className="text-amber-700">
-                                Onay: {formatNumber(item.pending_qc_stock, 0)}
+                                {t('inventory.pendingQc', {
+                                  qty: formatNumber(item.pending_qc_stock, 0),
+                                })}
                               </span>
                             )}
                             {item.quarantine_stock > 0 && (
                               <span className="ml-1.5 text-red-700">
-                                Karantina: {formatNumber(item.quarantine_stock, 0)}
+                                {t('inventory.quarantine', {
+                                  qty: formatNumber(item.quarantine_stock, 0),
+                                })}
                               </span>
                             )}
                           </div>
@@ -218,11 +220,11 @@ export default function InventoryView({ items }) {
                       <td className="px-4 py-2.5 text-center">
                         {isCritical ? (
                           <span className="inline-flex items-center rounded-md border border-red-200/80 bg-red-50 px-2 py-0.5 text-[11px] font-medium leading-4 text-red-700">
-                            Kritik
+                            {t('inventory.statusCritical')}
                           </span>
                         ) : (
                           <span className="inline-flex items-center rounded-md border border-emerald-200/80 bg-emerald-50 px-2 py-0.5 text-[11px] font-medium leading-4 text-emerald-700">
-                            Yeterli
+                            {t('inventory.statusSufficient')}
                           </span>
                         )}
                       </td>

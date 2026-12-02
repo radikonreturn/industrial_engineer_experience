@@ -1,0 +1,86 @@
+export default {
+  tr: {
+    boms: {
+      filters: {
+        all: 'Tümü',
+        assembly: 'Montajlı Setler (2 Seviye)',
+        directFg: 'Direkt Mamuller',
+        semiFinished: 'Yarı Mamuller',
+      },
+      summaryFormula: 'Gösterilen: {count} ürün · Brüt = Net × (1 + Fire)',
+      twoLevelAssembly: '2 Seviyeli Montaj (MNT-01)',
+      card: {
+        stock: 'Stok:',
+        safety: 'Emniyet:',
+      },
+      mold: {
+        assemblyFixture: 'Montaj Fikstürü',
+        injectionMold: 'Enjeksiyon Kalıbı',
+        cavityStation: 'Göz / İstasyon',
+        cycleTime: 'Çevrim Süresi',
+        setupTime: 'Setup Süresi',
+        compatibleLine: 'Uygun Hat',
+        requiredTonnage: 'Min. Pres Tonajı',
+        theoreticalRate: 'Teorik Hız',
+        notFound: 'Kalıp tanımı bulunamadı.',
+      },
+      units: {
+        sec: 'sn',
+        pcsPerHour: 'adet/saat',
+      },
+      table: {
+        heading: 'Ürün Ağacı (1 Adet İçin)',
+        colComponent: 'Bileşen',
+        colType: 'Tür',
+        colNetQty: 'Net Miktar',
+        colScrap: 'Fire',
+        colGrossQty: 'Brüt',
+        colWarehouseStock: 'Depo Stoğu',
+        level2: 'Seviye 2',
+      },
+      pctValue: '%{value}',
+    },
+  },
+  en: {
+    boms: {
+      filters: {
+        all: 'All',
+        assembly: 'Assembly Kits (2-Level)',
+        directFg: 'Direct Finished Goods',
+        semiFinished: 'Semi-Finished',
+      },
+      summaryFormula: 'Showing: {count} items · Gross = Net × (1 + Scrap)',
+      twoLevelAssembly: '2-Level Assembly (MNT-01)',
+      card: {
+        stock: 'Stock:',
+        safety: 'Safety:',
+      },
+      mold: {
+        assemblyFixture: 'Assembly Fixture',
+        injectionMold: 'Injection Mold',
+        cavityStation: 'Cavities / Stations',
+        cycleTime: 'Cycle Time',
+        setupTime: 'Setup Time',
+        compatibleLine: 'Compatible Line',
+        requiredTonnage: 'Required Tonnage',
+        theoreticalRate: 'Theoretical Rate',
+        notFound: 'No mold specification found.',
+      },
+      units: {
+        sec: 'sec',
+        pcsPerHour: 'pcs/h',
+      },
+      table: {
+        heading: 'Bill of Materials (Per 1 Unit)',
+        colComponent: 'Component',
+        colType: 'Type',
+        colNetQty: 'Net Qty',
+        colScrap: 'Scrap Rate',
+        colGrossQty: 'Gross Qty',
+        colWarehouseStock: 'On-Hand Stock',
+        level2: 'Level 2',
+      },
+      pctValue: '{value}%',
+    },
+  },
+};

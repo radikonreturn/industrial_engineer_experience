@@ -13,7 +13,7 @@ export function validateUsername(rawValue) {
     return {
       valid: false,
       value: '',
-      error: 'Please enter a username to continue.',
+      error: 'entry.usernameRequired',
     };
   }
   return {

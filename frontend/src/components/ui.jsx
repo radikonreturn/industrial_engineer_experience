@@ -1,5 +1,6 @@
 import React from 'react';
 import { X } from 'lucide-react';
+import { useI18n } from '../i18n/I18nProvider';
 
 const BUTTON_VARIANTS = {
   primary:
@@ -73,6 +74,7 @@ export function Modal({
   maxWidth = 'max-w-xl',
   children,
 }) {
+  const { t } = useI18n();
   if (!isOpen) return null;
 
   return (
@@ -93,7 +95,7 @@ export function Modal({
             type="button"
             onClick={onClose}
             className="rounded-md p-1 text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-700"
-            aria-label="Kapat"
+            aria-label={t('common.close')}
           >
             <X strokeWidth={1.75} className="h-4 w-4" />
           </button>

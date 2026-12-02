@@ -2,17 +2,11 @@ import React, { useState } from 'react';
 import { Truck, Check, ArrowRight, AlertTriangle } from 'lucide-react';
 import StatusBadge from '../components/StatusBadge';
 import { Button, Card, SectionHeader } from '../components/ui';
+import { useI18n } from '../i18n/I18nProvider';
 
-function formatNumber(num, maxDecimals = 2) {
-  return Number(num).toLocaleString('tr-TR', {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: maxDecimals,
-  });
-}
-
-function formatDateTime(isoString) {
+function formatDateTime(isoString, locale) {
   if (!isoString) return '-';
-  return new Date(isoString).toLocaleString('tr-TR', {
+  return new Date(isoString).toLocaleString(locale, {
     day: '2-digit',
     month: '2-digit',
     hour: '2-digit',
@@ -27,12 +21,13 @@ export default function DashboardView({
   onOpenCrisis,
   onNavigate,
 }) {
+  const { t, formatNumber, locale } = useI18n();
   const [fulfillingId, setFulfillingId] = useState(null);
 
   if (!dashboard) {
     return (
       <Card className="p-8 text-center text-xs text-zinc-500">
-        Vaka özeti yükleniyor...
+        {t('dashboard.loading')}
       </Card>
     );
   }
@@ -48,31 +43,41 @@ export default function DashboardView({
 
   const metrics = [
     {
-      label: 'Açık Siparişler',
+      key: 'openOrders',
+      label: t('dashboard.metrics.openOrders'),
       value: dashboard.open_orders_count,
-      meta: `${dashboard.fulfilled_orders_count} sevk edildi`,
+      meta: t('dashboard.metrics.shippedCount', {
+        count: dashboard.fulfilled_orders_count,
+      }),
       valueClass: 'text-zinc-950',
     },
     {
-      label: 'Kritik Stok Sayısı',
+      key: 'criticalStock',
+      label: t('dashboard.metrics.criticalStock'),
       value: dashboard.critical_stock_count,
       meta:
         dashboard.critical_stock_count > 0
-          ? 'Emniyet stoğu altında'
-          : 'Tüm stoklar yeterli',
+          ? t('dashboard.metrics.belowSafetyStock')
+          : t('dashboard.metrics.allStockSufficient'),
       valueClass:
         dashboard.critical_stock_count > 0 ? 'text-red-700' : 'text-zinc-950',
     },
     {
-      label: 'Ortalama Makine Doluluğu',
-      value: `%${formatNumber(dashboard.avg_machine_utilization_pct, 1)}`,
-      meta: `${dashboard.active_work_orders_count} aktif iş emri`,
+      key: 'avgUtilization',
+      label: t('dashboard.metrics.avgUtilization'),
+      value: t('dashboard.metrics.pctValue', {
+        value: formatNumber(dashboard.avg_machine_utilization_pct, 1),
+      }),
+      meta: t('dashboard.metrics.activeWorkOrders', {
+        count: dashboard.active_work_orders_count,
+      }),
       valueClass: 'text-zinc-950',
     },
     {
-      label: 'Tamamlanan İş Emirleri',
+      key: 'completedWorkOrders',
+      label: t('dashboard.metrics.completedWorkOrders'),
       value: dashboard.completed_work_orders_count,
-      meta: 'Haftalık gerçekleşen',
+      meta: t('dashboard.metrics.weeklyActual'),
       valueClass: 'text-zinc-950',
     },
   ];
@@ -91,7 +96,7 @@ export default function DashboardView({
             />
             <div>
               <p className="text-xs font-semibold text-red-800">
-                Aktif Kriz · {activeCrisis.code} — {activeCrisis.title}
+                {t('dashboard.crisis.activeLabel')} · {activeCrisis.code} — {activeCrisis.title}
               </p>
               <p className="mt-0.5 text-xs text-red-700/90">
                 {activeCrisis.description}
@@ -104,7 +109,7 @@ export default function DashboardView({
             onClick={() => onOpenCrisis(activeCrisis)}
             className="shrink-0"
           >
-            Krize Müdahale Et
+            {t('dashboard.crisis.respondAction')}
           </Button>
         </div>
       )}
@@ -113,12 +118,14 @@ export default function DashboardView({
       <div className="flex flex-col justify-between gap-4 rounded-lg border border-zinc-200 border-l-2 border-l-zinc-900 bg-white px-5 py-4 lg:flex-row lg:items-center">
         <div className="space-y-1">
           <p className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
-            {simulation?.sector_name || 'Plastik Enjeksiyon'} · Planlama Görevi (Gün{' '}
-            {simulation?.current_day ?? 1} / {simulation?.max_days ?? 10})
+            {simulation?.sector_name || t('dashboard.brief.defaultSector')} ·{' '}
+            {t('dashboard.brief.planningTask', {
+              current: simulation?.current_day ?? 1,
+              max: simulation?.max_days ?? 10,
+            })}
           </p>
           <p className="max-w-3xl text-sm leading-relaxed text-zinc-700">
-            {simulation?.mission_summary ||
-              'Müşteri siparişlerini teslim günlerine göre planlayın, eksik hammaddeleri tedarik edin, makine kapasitelerini koruyarak üretimi tamamlayın ve sevk edin.'}
+            {simulation?.mission_summary || t('dashboard.brief.defaultMission')}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
@@ -127,14 +134,14 @@ export default function DashboardView({
             variant="secondary"
             onClick={() => onNavigate('excel')}
           >
-            Excel Planlama
+            {t('dashboard.actions.excelPlanning')}
           </Button>
           <Button
             type="button"
             variant="primary"
             onClick={() => onNavigate('production')}
           >
-            Üretim Planla
+            {t('dashboard.actions.planProduction')}
             <ArrowRight strokeWidth={1.75} className="h-3.5 w-3.5" />
           </Button>
         </div>
@@ -144,7 +151,7 @@ export default function DashboardView({
       <div className="grid grid-cols-1 divide-y divide-zinc-200 rounded-lg border border-zinc-200 bg-white sm:grid-cols-2 sm:divide-y-0 lg:grid-cols-4 lg:divide-x">
         {metrics.map((metric, idx) => (
           <div
-            key={metric.label}
+            key={metric.key}
             className={`px-5 py-4 ${
               idx === 1 || idx === 3 ? 'sm:border-l sm:border-zinc-200 lg:border-l' : ''
             } ${idx >= 2 ? 'sm:border-t sm:border-zinc-200 lg:border-t-0' : ''}`}
@@ -163,21 +170,21 @@ export default function DashboardView({
       {/* Active Sales Orders Table */}
       <Card>
         <SectionHeader
-          title="Müşteri Siparişleri"
-          subtitle="Mamul stoğu talep miktarını karşıladığında sevkiyat gerçekleştirilebilir."
+          title={t('dashboard.orders.title')}
+          subtitle={t('dashboard.orders.subtitle')}
         />
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-zinc-200 bg-zinc-50/80 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
               <tr>
-                <th className="px-4 py-2.5">Sipariş No</th>
-                <th className="px-4 py-2.5">Müşteri</th>
-                <th className="px-4 py-2.5">Mamul</th>
-                <th className="px-4 py-2.5 text-right">Talep</th>
-                <th className="px-4 py-2.5 text-right">Mevcut Stok</th>
-                <th className="px-4 py-2.5 text-center">Termin</th>
-                <th className="px-4 py-2.5 text-center">Durum</th>
-                <th className="px-4 py-2.5 text-right">İşlem</th>
+                <th className="px-4 py-2.5">{t('dashboard.orders.colOrderNo')}</th>
+                <th className="px-4 py-2.5">{t('dashboard.orders.colCustomer')}</th>
+                <th className="px-4 py-2.5">{t('dashboard.orders.colProduct')}</th>
+                <th className="px-4 py-2.5 text-right">{t('dashboard.orders.colDemand')}</th>
+                <th className="px-4 py-2.5 text-right">{t('dashboard.orders.colAvailableStock')}</th>
+                <th className="px-4 py-2.5 text-center">{t('dashboard.orders.colDue')}</th>
+                <th className="px-4 py-2.5 text-center">{t('common.status')}</th>
+                <th className="px-4 py-2.5 text-right">{t('common.actions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-100">
@@ -227,7 +234,7 @@ export default function DashboardView({
                     </td>
                     <td className="px-4 py-2.5 text-center">
                       <span className="font-mono text-xs text-zinc-600 tabular-nums">
-                        Gün {order.due_day}
+                        {t('common.unitDayCap')} {order.due_day}
                       </span>
                     </td>
                     <td className="px-4 py-2.5 text-center">
@@ -237,7 +244,7 @@ export default function DashboardView({
                       {isFulfilled ? (
                         <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
                           <Check strokeWidth={1.75} className="h-3.5 w-3.5" />
-                          Tamamlandı
+                          {t('dashboard.orders.completed')}
                         </span>
                       ) : (
                         <Button
@@ -248,12 +255,14 @@ export default function DashboardView({
                           disabled={fulfillingId === order.id}
                           title={
                             hasEnoughStock
-                              ? 'Siparişi sevk et'
-                              : 'Stok yetersiz (detay için tıklayın)'
+                              ? t('dashboard.orders.shipTitle')
+                              : t('dashboard.orders.insufficientStockTitle')
                           }
                         >
                           <Truck strokeWidth={1.75} className="h-3.5 w-3.5" />
-                          {fulfillingId === order.id ? 'Sevk Ediliyor...' : 'Sevk Et'}
+                          {fulfillingId === order.id
+                            ? t('dashboard.orders.shipping')
+                            : t('dashboard.orders.ship')}
                         </Button>
                       )}
                     </td>
@@ -268,28 +277,30 @@ export default function DashboardView({
       {/* Recent Stock Movements Audit Trail */}
       <Card>
         <SectionHeader
-          title="Son Stok Hareketleri"
+          title={t('dashboard.movements.title')}
           action={
             <span className="font-mono text-xs text-zinc-500 tabular-nums">
-              {dashboard.recent_stock_movements.length} kayıt
+              {t('dashboard.movements.recordCount', {
+                count: dashboard.recent_stock_movements.length,
+              })}
             </span>
           }
         />
 
         {dashboard.recent_stock_movements.length === 0 ? (
           <div className="px-4 py-8 text-center text-xs text-zinc-500">
-            Henüz stok hareketi yok. Satın alma teslimi, iş emri tamamlama veya sevkiyat işlemleri burada listelenir.
+            {t('dashboard.movements.empty')}
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-zinc-200 bg-zinc-50/80 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
                 <tr>
-                  <th className="px-4 py-2.5">Referans</th>
-                  <th className="px-4 py-2.5">Malzeme</th>
-                  <th className="px-4 py-2.5">İşlem Türü</th>
-                  <th className="px-4 py-2.5 text-right">Değişim</th>
-                  <th className="px-4 py-2.5 text-right">Zaman</th>
+                  <th className="px-4 py-2.5">{t('dashboard.movements.colReference')}</th>
+                  <th className="px-4 py-2.5">{t('dashboard.movements.colItem')}</th>
+                  <th className="px-4 py-2.5">{t('dashboard.movements.colType')}</th>
+                  <th className="px-4 py-2.5 text-right">{t('dashboard.movements.colChange')}</th>
+                  <th className="px-4 py-2.5 text-right">{t('dashboard.movements.colTime')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100">
@@ -323,7 +334,7 @@ export default function DashboardView({
                         {formatNumber(mv.change_qty, 2)} {mv.item_unit}
                       </td>
                       <td className="px-4 py-2.5 text-right font-mono text-xs text-zinc-500 tabular-nums">
-                        {formatDateTime(mv.created_at)}
+                        {formatDateTime(mv.created_at, locale)}
                       </td>
                     </tr>
                   );

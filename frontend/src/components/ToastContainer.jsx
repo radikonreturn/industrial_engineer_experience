@@ -1,5 +1,6 @@
 import React from 'react';
 import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
+import { useI18n } from '../i18n/I18nProvider';
 
 const STYLE_MAP = {
   success: {
@@ -20,6 +21,7 @@ const STYLE_MAP = {
 };
 
 export default function ToastContainer({ toasts, onDismiss }) {
+  const { t } = useI18n();
   if (!toasts.length) return null;
 
   return (
@@ -51,7 +53,7 @@ export default function ToastContainer({ toasts, onDismiss }) {
               type="button"
               onClick={() => onDismiss(toast.id)}
               className="rounded-md p-0.5 text-zinc-400 transition-colors hover:bg-zinc-100 hover:text-zinc-700"
-              aria-label="Bildirimi kapat"
+              aria-label={t('modals.toast.closeAria')}
             >
               <X strokeWidth={1.75} className="h-3.5 w-3.5" />
             </button>

@@ -1,21 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, Check } from 'lucide-react';
 import { Button, Modal } from './ui';
+import { useI18n } from '../i18n/I18nProvider';
 
-const EVENT_TYPE_LABELS = {
-  MACHINE_BREAKDOWN: 'Makine Arızası',
-  URGENT_ORDER: 'Acil Sipariş',
-  SUPPLIER_DELAY: 'Tedarikçi Gecikmesi',
-  QUALITY_EVENT: 'Kalite Olayı',
-  MAINTENANCE_EVENT: 'Bakım Olayı',
+const EVENT_TYPE_KEYS = {
+  MACHINE_BREAKDOWN: 'modals.crisis.eventTypes.MACHINE_BREAKDOWN',
+  URGENT_ORDER: 'modals.crisis.eventTypes.URGENT_ORDER',
+  SUPPLIER_DELAY: 'modals.crisis.eventTypes.SUPPLIER_DELAY',
+  QUALITY_EVENT: 'modals.crisis.eventTypes.QUALITY_EVENT',
+  MAINTENANCE_EVENT: 'modals.crisis.eventTypes.MAINTENANCE_EVENT',
 };
-
-function formatCurrency(val) {
-  return Number(val || 0).toLocaleString('tr-TR', {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  });
-}
 
 export default function CrisisModal({
   crisis,
@@ -24,6 +18,7 @@ export default function CrisisModal({
   onResolve,
   onClose,
 }) {
+  const { t, formatNumber } = useI18n();
   const [selectedKey, setSelectedKey] = useState('option_a');
 
   useEffect(() => {
@@ -40,11 +35,15 @@ export default function CrisisModal({
     onResolve(crisis.id, selectedKey);
   };
 
+  const eventTypeLabel = EVENT_TYPE_KEYS[crisis.event_type]
+    ? t(EVENT_TYPE_KEYS[crisis.event_type])
+    : crisis.event_type;
+
   return (
     <Modal
       isOpen={isOpen}
       title={`${crisis.code} · ${crisis.title}`}
-      subtitle={`Gün ${crisis.trigger_day} Operasyonel Kriz Müdahalesi`}
+      subtitle={t('modals.crisis.subtitle', { day: crisis.trigger_day })}
       onClose={onClose}
       maxWidth="max-w-xl"
     >
@@ -54,9 +53,11 @@ export default function CrisisModal({
           <div className="rounded-md border border-red-200/80 bg-red-50 p-3.5">
             <div className="flex items-center gap-2 text-xs font-semibold text-red-700">
               <AlertTriangle strokeWidth={1.75} className="h-4 w-4 shrink-0" />
-              <span>{EVENT_TYPE_LABELS[crisis.event_type] || crisis.event_type}</span>
+              <span>{eventTypeLabel}</span>
               <span className="text-red-300">·</span>
-              <span className="font-mono">Gün {crisis.trigger_day}</span>
+              <span className="font-mono">
+                {t('modals.crisis.dayTag', { day: crisis.trigger_day })}
+              </span>
             </div>
             <p className="mt-2 text-xs leading-relaxed text-red-900/90">
               {crisis.description}
@@ -66,7 +67,7 @@ export default function CrisisModal({
           {/* Decision Options */}
           <div className="space-y-2.5">
             <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-              Müdahale Seçeneği Seçin
+              {t('modals.crisis.selectOption')}
             </p>
             {crisis.options.map((opt, idx) => {
               const isSelected = selectedKey === opt.key;
@@ -94,7 +95,10 @@ export default function CrisisModal({
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="text-xs font-semibold text-zinc-950">
-                        Seçenek {idx === 0 ? 'A' : 'B'}: {opt.label}
+                        {t('modals.crisis.optionLabel', {
+                          letter: idx === 0 ? 'A' : 'B',
+                          label: opt.label,
+                        })}
                       </span>
                       <span
                         className={`font-mono text-xs font-medium tabular-nums ${
@@ -104,8 +108,8 @@ export default function CrisisModal({
                         }`}
                       >
                         {opt.cost_impact_tl > 0
-                          ? `+₺${formatCurrency(opt.cost_impact_tl)}`
-                          : '₺0 Ek Maliyet'}
+                          ? `+₺${formatNumber(opt.cost_impact_tl, 0)}`
+                          : t('modals.crisis.noExtraCost')}
                       </span>
                     </div>
                     <p className="mt-1 text-xs leading-relaxed text-zinc-600">
@@ -113,7 +117,7 @@ export default function CrisisModal({
                     </p>
                     {opt.capacity_note && (
                       <p className="mt-1.5 font-mono text-[11px] text-zinc-500 tabular-nums">
-                        Etki: {opt.capacity_note}
+                        {t('modals.crisis.impactPrefix', { note: opt.capacity_note })}
                       </p>
                     )}
                   </div>
@@ -130,10 +134,12 @@ export default function CrisisModal({
             onClick={onClose}
             disabled={isResolving}
           >
-            Daha Sonra
+            {t('modals.crisis.later')}
           </Button>
           <Button type="submit" variant="primary" disabled={isResolving}>
-            {isResolving ? 'Uygulanıyor...' : 'Kararı Uygula'}
+            {isResolving
+              ? t('modals.crisis.applying')
+              : t('modals.crisis.applyDecision')}
           </Button>
         </div>
       </form>

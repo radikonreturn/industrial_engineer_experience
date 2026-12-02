@@ -283,3 +283,50 @@ Executed via `node frontend/scripts/verify_entry_flow.mjs`:
 - **Textile Simulation Engine Not Yet Populated:** Per task scope, Textile provides full sector configuration, routing (`/factory/textile`), workspace UI, and backend `TextileEngineAdapter` integration hooks, while the full Textile transactional production dataset and simulation engine remain decoupled for the dedicated Textile implementation phase.
 - **Client-Side Lightweight Session:** User session (`username`, `selectedIndustry`, `createdAt`) is stored in browser `localStorage` without backend multi-user authentication or per-user database isolation.
 - **SPA Server Fallback in Production Hosting:** Vite dev/preview handles `/factory/plastic` and `/factory/textile` automatically; if deployed behind a static reverse proxy (e.g. Nginx), configure SPA fallback to `index.html`.
+
+
+---
+
+# Bilingual UI (TR/EN) & Entry Screen Polish
+
+## 1. Custom i18n Architecture (Zero External Dependencies)
+
+Implemented a lightweight, zero-dependency React internationalization architecture under `frontend/src/i18n/`:
+
+- **`frontend/src/i18n/translate.js`** — Framework-agnostic pure ES module providing `DEFAULT_LANG` (`'tr'`), `SUPPORTED_LANGS` (`['tr', 'en']`), `LANG_STORAGE_KEY` (`'factory_simulator_lang'`), `normalizeLang()`, `getLocale()` (`'tr-TR'` / `'en-US'`), `translate(dict, lang, key, vars)` (nested dotted-key lookup with `{var}` placeholder interpolation and `tr` + key fallbacks), `formatLocalizedNumber()`, and `formatLocalizedDate()`.
+- **`frontend/src/i18n/I18nProvider.jsx`** — React Context (`I18nProvider` and `useI18n()`) wrapped around `<App />` in `frontend/src/main.jsx`. Exposes `{ lang, setLang, t, locale, formatNumber, formatDate }`, defaults to Turkish (`'tr'`) on first load, persists user selection in `localStorage['factory_simulator_lang']`, and synchronizes `document.documentElement.lang`.
+- **`frontend/src/i18n/locales/index.js`** — Merges 16 modular namespace dictionaries into `{ tr: {...}, en: {...} }` (`794` aligned keys per language):
+  - `common.js`, `status.js`, `entry.js`, `textile.js`, `layout.js`, `modals.js`, `app.js`, `dashboard.js`, `inventory.js`, `boms.js`, `production.js`, `purchasing.js`, `quality.js`, `maintenance.js`, `excel.js`, `scorecard.js`.
+
+## 2. Language Toggle Locations & Number Formatting
+
+- **`frontend/src/components/LanguageToggle.jsx`** — Compact segmented `TR | EN` toggle styled with the Crisp White Industrial Design System (`h-7`, `border-zinc-200`, active `bg-zinc-900 text-white`, `aria-pressed`, `aria-label`). Mounted in three places:
+  1. Top-right of the **Entry Screen** (`EntryScreen.jsx`), outside the entry form card.
+  2. Top **Header** (`Header.jsx`), directly beside the Refresh button across all 9 ERP modules.
+  3. **Textile Workspace Header** (`TextileWorkspace.jsx`).
+- **Number & Date Formatting:** All local `.toLocaleString('tr-TR')` helpers across every view and modal were removed and replaced with `formatNumber` / `locale` from `useI18n()`, ensuring locale-aware decimal and thousands separators in `'tr-TR'` and `'en-US'`.
+
+## 3. Entry Screen Improvements (`frontend/src/views/EntryScreen.jsx`)
+
+- **Two-Column Industrial Layout:** On `lg` screens (`max-w-5xl`), pairs a left brand panel (`FACTORY SIMULATOR` / `FABRİKA SİMÜLATÖRÜ`, `INDUSTRIAL ENGINEERING EXPERIENCE` / `ENDÜSTRİ MÜHENDİSLİĞİ DENEYİMİ`, tagline, and 3 factual capability highlights with crisp Lucide icons) alongside the right entry form card; stacks cleanly on smaller viewports.
+- **Accessible Radio-Group Industry Cards:** Uses `role="radiogroup"` and `role="radio"` (`aria-checked`, roving `tabIndex`), supporting Left/Right/Up/Down arrow navigation and Space/Enter selection, backed by `frontend/src/config/industries.js` (`nameKey`, `descriptionKey`, `specKeys`).
+- **Validation & Loading Polish:** `validateUsername()` returns `'entry.usernameRequired'` and displays localized validation errors on submit or on `onBlur` once touched, clears on edit, trims whitespace on submission, and shows an inline spinner + localized loading state while disabling inputs during factory entry.
+
+## 4. Verification Results
+
+- **Entry Flow, Session, Routing & i18n Key Parity (`node frontend/scripts/verify_entry_flow.mjs`):**
+  - **Result:** **`ALL 10 ENTRY SCREEN, SESSION, ROUTING & i18n CHECKS PASSED (794 TR/EN keys verified)`**. Confirmed exact key parity between `tr` and `en`, zero empty strings, valid `industries.js` key resolution in both languages, and placeholder interpolation.
+- **Leftover Hardcoded Turkish & Locale Literal Audit:**
+  - UTF-8 scan of all `frontend/src/**/*.jsx` for `[çğıöşüÇĞİÖŞÜ]`: `3` hits, exclusively the canonical backend defect category `value` keys in `QualityView.jsx` (`lines 16, 18, 19`), with all displayed `<option>` text translated via `labelKey`.
+  - Plain Turkish JSX text spot-check (`Tamamla`, `Aktar`, `adet`, `saat`, `Stok`, `Durum`, `İptal`, `Kaydet`): `0` hits.
+  - Remaining `'tr-TR'` literals across `frontend/src/`: `1` hit, strictly inside `getLocale()` in `frontend/src/i18n/translate.js`.
+- **Frontend Production Build (`npm run build` in `frontend/`):**
+  - **Result:** **`✓ built in 4.82s`** (`1678 modules transformed`, `dist/assets/index-CO7ETL9c.js 475.63 kB`, `dist/assets/index-BskiP62h.css 34.31 kB`, `0` errors).
+- **Design System Audit across `frontend/src/**/*.jsx`:**
+  - **`0` violations** (no gradients, indigo/purple/violet, heavy shadows, or `rounded-xl+`).
+- **Backend Regression Suite (`pytest`):**
+  - Executed `backend/.venv/Scripts/pytest.exe -q tests/test_e2e.py test_excel_engine.py test_phase3_simulation.py test_phase4_enterprise.py test_qm_pm_integration.py test_industries_registry.py`: **`27 passed, 1 warning in 14.34s`**.
+
+## 5. Known Limitation
+
+- **Frontend-Only Translation Scope:** Backend-generated texts—including API validation/error responses, mid-week crisis and QM/PM event titles/descriptions, server-seeded sector names, and the downloadable Excel `.xlsx` template headers—remain in Turkish and are displayed as returned by the API.

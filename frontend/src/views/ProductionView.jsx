@@ -16,62 +16,62 @@ import {
   Modal,
   SectionHeader,
 } from '../components/ui';
+import { useI18n } from '../i18n/I18nProvider';
 
 const WO_FILTERS = [
-  { id: 'ALL', label: 'Tümü' },
-  { id: 'SEMI_FINISHED', label: 'Yarı Mamul' },
-  { id: 'FINISHED_GOOD', label: 'Mamul' },
-  { id: 'ASSEMBLY', label: 'Montaj' },
+  { id: 'ALL', labelKey: 'common.all' },
+  { id: 'SEMI_FINISHED', labelKey: 'production.filters.semiFinished' },
+  { id: 'FINISHED_GOOD', labelKey: 'production.filters.finishedGood' },
+  { id: 'ASSEMBLY', labelKey: 'production.filters.assembly' },
 ];
 
-const COLOR_TR = {
-  BLACK: 'Siyah',
-  WHITE: 'Beyaz',
-  GRAY: 'Gri',
-  NATURAL: 'Natürel',
+const COLOR_KEYS = {
+  BLACK: 'production.colors.black',
+  WHITE: 'production.colors.white',
+  GRAY: 'production.colors.gray',
+  NATURAL: 'production.colors.natural',
 };
-
-function formatNumber(val, decimals = 2) {
-  return Number(val).toLocaleString('tr-TR', {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: decimals,
-  });
-}
 
 function calcPurgingInfo(machine, item) {
   if (!machine || !item || machine.machine_type === 'ASSEMBLY_LINE') {
-    return { minutes: 0, note: null };
+    return { minutes: 0, noteKey: null, noteVars: {} };
   }
   const prevResin = machine.last_resin;
   const prevColor = machine.last_color;
   const newResin = item.specs?.resin_type || null;
   const newColor = item.specs?.color || null;
 
-  if (!prevResin && !prevColor) return { minutes: 0, note: null };
+  if (!prevResin && !prevColor) return { minutes: 0, noteKey: null, noteVars: {} };
   if (prevResin === newResin && prevColor === newColor) {
-    return { minutes: 0, note: null };
+    return { minutes: 0, noteKey: null, noteVars: {} };
   }
   if (prevColor === 'BLACK' && newColor === 'WHITE') {
     return {
       minutes: 90,
-      note: 'Siyah -> Beyaz geçişi: +90 dk temizlik (purging) süresi eklendi.',
+      noteKey: 'production.purging.blackToWhite',
+      noteVars: {},
     };
   }
   if (prevResin && newResin && prevResin !== newResin) {
     return {
       minutes: 60,
-      note: `Hammadde değişimi (${prevResin} -> ${newResin}): +60 dk temizlik süresi eklendi.`,
+      noteKey: 'production.purging.resinChange',
+      noteVars: { prevResin, newResin },
     };
   }
   if (prevColor && newColor && prevColor !== newColor) {
-    const p = COLOR_TR[prevColor] || prevColor;
-    const n = COLOR_TR[newColor] || newColor;
     return {
       minutes: 20,
-      note: `Renk değişimi (${p} -> ${n}): +20 dk temizlik süresi eklendi.`,
+      noteKey: 'production.purging.colorChange',
+      noteVars: {
+        prevColorKey: COLOR_KEYS[prevColor] || null,
+        prevColor,
+        newColorKey: COLOR_KEYS[newColor] || null,
+        newColor,
+      },
     };
   }
-  return { minutes: 0, note: null };
+  return { minutes: 0, noteKey: null, noteVars: {} };
 }
 
 function calcEstimatedHours(qty, mold, purgingMin = 0) {
@@ -90,6 +90,7 @@ export default function ProductionView({
   onReassignWorkOrder,
   onToggleOvertime,
 }) {
+  const { t, formatNumber } = useI18n();
   const [woFilter, setWoFilter] = useState('ALL');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedItemId, setSelectedItemId] = useState('');
@@ -144,6 +145,20 @@ export default function ProductionView({
     () => calcPurgingInfo(selectedMachine, selectedBom?.item),
     [selectedMachine, selectedBom]
   );
+
+  const purgingNote = useMemo(() => {
+    if (!purging.noteKey) return null;
+    if (purging.noteKey === 'production.purging.colorChange') {
+      const prevColor = purging.noteVars.prevColorKey
+        ? t(purging.noteVars.prevColorKey)
+        : purging.noteVars.prevColor;
+      const newColor = purging.noteVars.newColorKey
+        ? t(purging.noteVars.newColorKey)
+        : purging.noteVars.newColor;
+      return t(purging.noteKey, { prevColor, newColor });
+    }
+    return t(purging.noteKey, purging.noteVars);
+  }, [purging, t]);
 
   const numericQty = Number(plannedQty) || 0;
   const estimatedHours = useMemo(
@@ -314,8 +329,10 @@ export default function ProductionView({
           const isOverflow = machine.utilization_pct > 100;
           const pct = Math.min(machine.utilization_pct, 100);
           const isAssembly = machine.machine_type === 'ASSEMBLY_LINE';
-          const lastColorTr = machine.last_color
-            ? COLOR_TR[machine.last_color] || machine.last_color
+          const lastColorLabel = machine.last_color
+            ? COLOR_KEYS[machine.last_color]
+              ? t(COLOR_KEYS[machine.last_color])
+              : machine.last_color
             : null;
 
           return (
@@ -328,7 +345,9 @@ export default function ProductionView({
                         {machine.code}
                       </span>
                       <span className="rounded border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 font-mono text-[10px] font-medium text-zinc-700 tabular-nums">
-                        {isAssembly ? 'Montaj' : `${machine.specs?.tonnage}T`}
+                        {isAssembly
+                          ? t('production.machine.assemblyBadge')
+                          : `${machine.specs?.tonnage}T`}
                       </span>
                     </div>
                     <p
@@ -343,14 +362,18 @@ export default function ProductionView({
 
                 {/* Current Resin / Color Sequence Indicator */}
                 <div className="mt-2.5 flex items-center justify-between text-[11px]">
-                  <span className="text-zinc-400">Son Parti:</span>
-                  {machine.last_resin || lastColorTr ? (
+                  <span className="text-zinc-400">
+                    {t('production.machine.lastBatch')}:
+                  </span>
+                  {machine.last_resin || lastColorLabel ? (
                     <span className="font-mono font-medium text-zinc-800">
-                      {[machine.last_resin, lastColorTr].filter(Boolean).join(' · ')}
+                      {[machine.last_resin, lastColorLabel].filter(Boolean).join(' · ')}
                     </span>
                   ) : (
                     <span className="text-zinc-400">
-                      {isAssembly ? 'Montaj' : 'Temiz'}
+                      {isAssembly
+                        ? t('production.machine.assemblyBadge')
+                        : t('production.machine.clean')}
                     </span>
                   )}
                 </div>
@@ -360,10 +383,13 @@ export default function ProductionView({
                   <div className="flex items-baseline justify-between font-mono text-[11px] tabular-nums">
                     <span className="font-medium text-zinc-900">
                       {formatNumber(machine.allocated_hours, 1)} /{' '}
-                      {formatNumber(machine.weekly_capacity_hours, 0)}s
+                      {formatNumber(machine.weekly_capacity_hours, 0)}
+                      {t('common.unitHoursShort')}
                     </span>
                     <span className="text-zinc-500">
-                      %{formatNumber(machine.utilization_pct, 1)}
+                      {t('production.machine.utilizationPct', {
+                        pct: formatNumber(machine.utilization_pct, 1),
+                      })}
                     </span>
                   </div>
                   <div className="h-1.5 w-full overflow-hidden rounded-full bg-zinc-100">
@@ -380,7 +406,9 @@ export default function ProductionView({
               {/* Overtime Toggle Switch */}
               <div className="mt-3 flex items-center justify-between border-t border-zinc-100 pt-2.5">
                 <span className="text-[11px] text-zinc-500 tabular-nums">
-                  Mesai (+{formatNumber(machine.overtime_bonus_hours, 0)}s, %50)
+                  {t('production.machine.overtimeLabel', {
+                    hours: formatNumber(machine.overtime_bonus_hours, 0),
+                  })}
                 </span>
                 <button
                   type="button"
@@ -391,7 +419,9 @@ export default function ProductionView({
                   className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${
                     machine.overtime_enabled ? 'bg-zinc-900' : 'bg-zinc-200'
                   }`}
-                  title={`Saatlik maliyet: ₺${formatNumber(machine.effective_hourly_cost, 0)}`}
+                  title={t('production.machine.hourlyCostTitle', {
+                    cost: formatNumber(machine.effective_hourly_cost, 0),
+                  })}
                 >
                   <span
                     className={`inline-block h-3 w-3 transform rounded-full bg-white transition-transform ${
@@ -408,8 +438,11 @@ export default function ProductionView({
       {/* Work Orders Table with Filter Pills */}
       <Card>
         <SectionHeader
-          title="İş Emirleri"
-          subtitle={`Toplam ${filteredWorkOrders.length} / ${workOrders.length} kayıt`}
+          title={t('production.workOrders.title')}
+          subtitle={t('production.workOrders.subtitle', {
+            filtered: filteredWorkOrders.length,
+            total: workOrders.length,
+          })}
           action={
             <div className="flex flex-wrap items-center gap-2">
               <div className="inline-flex rounded-md bg-zinc-100 p-0.5">
@@ -424,13 +457,13 @@ export default function ProductionView({
                         : 'text-zinc-600 hover:text-zinc-950'
                     }`}
                   >
-                    {f.label}
+                    {t(f.labelKey)}
                   </button>
                 ))}
               </div>
               <Button type="button" variant="primary" onClick={openModal}>
                 <Plus strokeWidth={1.75} className="h-4 w-4" />
-                Yeni İş Emri Oluştur
+                {t('production.workOrders.createButton')}
               </Button>
             </div>
           }
@@ -438,21 +471,21 @@ export default function ProductionView({
 
         {filteredWorkOrders.length === 0 ? (
           <div className="px-4 py-10 text-center text-xs text-zinc-500">
-            Bu filtrede iş emri bulunmuyor.
+            {t('production.workOrders.emptyFiltered')}
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-zinc-200 bg-zinc-50/80 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
                 <tr>
-                  <th className="px-4 py-2.5">İş Emri No</th>
-                  <th className="px-4 py-2.5">Ürün</th>
-                  <th className="px-4 py-2.5">Tür</th>
-                  <th className="px-4 py-2.5">Makine</th>
-                  <th className="px-4 py-2.5 text-right">Miktar</th>
-                  <th className="px-4 py-2.5 text-right">Süre / Purging</th>
-                  <th className="px-4 py-2.5 text-center">Durum</th>
-                  <th className="px-4 py-2.5 text-right">İşlem</th>
+                  <th className="px-4 py-2.5">{t('production.table.woNo')}</th>
+                  <th className="px-4 py-2.5">{t('production.table.item')}</th>
+                  <th className="px-4 py-2.5">{t('production.table.type')}</th>
+                  <th className="px-4 py-2.5">{t('production.table.machine')}</th>
+                  <th className="px-4 py-2.5 text-right">{t('production.table.quantity')}</th>
+                  <th className="px-4 py-2.5 text-right">{t('production.table.durationPurging')}</th>
+                  <th className="px-4 py-2.5 text-center">{t('common.status')}</th>
+                  <th className="px-4 py-2.5 text-right">{t('common.actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100">
@@ -473,7 +506,7 @@ export default function ProductionView({
                           <span>{wo.wo_no}</span>
                           {wo.is_rework && (
                             <span className="rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">
-                              Rework
+                              {t('production.workOrders.reworkBadge')}
                             </span>
                           )}
                         </div>
@@ -500,25 +533,29 @@ export default function ProductionView({
                       <td className="px-4 py-2.5 text-right font-medium text-zinc-950 tabular-nums">
                         <div>
                           {formatNumber(wo.planned_qty, 0)}{' '}
-                          <span className="text-xs font-normal text-zinc-500">adet</span>
+                          <span className="text-xs font-normal text-zinc-500">
+                            {t('common.unitPcs')}
+                          </span>
                         </div>
                         {wo.scrap_qty > 0 && (
                           <div className="text-[11px] font-normal text-red-600">
-                            Fire: {formatNumber(wo.scrap_qty, 0)} · Sağlam:{' '}
-                            {formatNumber(wo.good_qty, 0)}
+                            {t('production.workOrders.scrapSummary', {
+                              scrap: formatNumber(wo.scrap_qty, 0),
+                              good: formatNumber(wo.good_qty, 0),
+                            })}
                           </div>
                         )}
                       </td>
                       <td className="px-4 py-2.5 text-right font-mono text-xs tabular-nums">
                         <span className="text-zinc-900">
-                          {formatNumber(wo.estimated_hours, 2)} saat
+                          {formatNumber(wo.estimated_hours, 2)} {t('common.unitHours')}
                         </span>
                         {wo.purging_setup_min > 0 && (
                           <span
                             className="ml-1.5 rounded border border-amber-200/80 bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700"
                             title={wo.purging_note || ''}
                           >
-                            +{wo.purging_setup_min} dk
+                            +{wo.purging_setup_min} {t('common.unitMin')}
                           </span>
                         )}
                       </td>
@@ -534,13 +571,13 @@ export default function ProductionView({
                               variant={isMachineDown ? 'danger' : 'secondary'}
                               disabled={isBusy}
                               onClick={() => openReassignModal(wo)}
-                              title="Alternatif uygun makineye aktar"
+                              title={t('production.workOrders.reassignTooltip')}
                             >
                               <ArrowRightLeft
                                 strokeWidth={1.75}
                                 className="h-3.5 w-3.5"
                               />
-                              Aktar
+                              {t('production.workOrders.reassign')}
                             </Button>
                           )}
 
@@ -553,7 +590,7 @@ export default function ProductionView({
                               onClick={() => handleStatusChange(wo, 'IN_PROGRESS')}
                             >
                               <Play strokeWidth={1.75} className="h-3.5 w-3.5" />
-                              Başlat
+                              {t('production.workOrders.start')}
                             </Button>
                           )}
 
@@ -566,7 +603,7 @@ export default function ProductionView({
                               onClick={() => openCompleteModal(wo)}
                             >
                               <Check strokeWidth={1.75} className="h-3.5 w-3.5" />
-                              Tamamla
+                              {t('production.workOrders.complete')}
                             </Button>
                           ) : wo.qc_status === 'PENDING_FINAL_QC' ? (
                             <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-700">
@@ -574,12 +611,12 @@ export default function ProductionView({
                                 strokeWidth={1.75}
                                 className="h-3.5 w-3.5"
                               />
-                              Final Kalitede
+                              {t('production.workOrders.pendingFinalQc')}
                             </span>
                           ) : (
                             <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
                               <Check strokeWidth={1.75} className="h-3.5 w-3.5" />
-                              Stoğa Alındı
+                              {t('production.workOrders.stocked')}
                             </span>
                           )}
                         </div>
@@ -596,8 +633,8 @@ export default function ProductionView({
       {/* Create Work Order Modal */}
       <Modal
         isOpen={isModalOpen}
-        title="Yeni İş Emri Oluştur"
-        subtitle="Ürün seçildiğinde kalıp/fikstür, sıra bağımlı temizlik (purging) süresi ve tahmini süre hesaplanır."
+        title={t('production.createModal.title')}
+        subtitle={t('production.createModal.subtitle')}
         onClose={() => setIsModalOpen(false)}
         maxWidth="max-w-2xl"
       >
@@ -605,7 +642,7 @@ export default function ProductionView({
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label className="mb-1.5 block text-xs font-medium text-zinc-700">
-                Üretilecek Ürün (Yarı Mamul / Mamul)
+                {t('production.createModal.itemLabel')}
               </label>
               <select
                 value={selectedItemId}
@@ -614,7 +651,7 @@ export default function ProductionView({
                 className={INPUT_CLASS}
               >
                 {semiBoms.length > 0 && (
-                  <optgroup label="Yarı Mamuller (Enjeksiyon)">
+                  <optgroup label={t('production.createModal.optgroupSemi')}>
                     {semiBoms.map((b) => (
                       <option key={b.item.id} value={b.item.id}>
                         {b.item.code} – {b.item.name} ({b.mold?.required_tonnage}T)
@@ -623,15 +660,16 @@ export default function ProductionView({
                   </optgroup>
                 )}
                 {assemblyBoms.length > 0 && (
-                  <optgroup label="Montajlı Mamuller (MNT-01)">
+                  <optgroup label={t('production.createModal.optgroupAssembly')}>
                     {assemblyBoms.map((b) => (
                       <option key={b.item.id} value={b.item.id}>
-                        {b.item.code} – {b.item.name} (Montaj)
+                        {b.item.code} – {b.item.name} (
+                        {t('production.machine.assemblyBadge')})
                       </option>
                     ))}
                   </optgroup>
                 )}
-                <optgroup label="Direkt Mamuller (Enjeksiyon)">
+                <optgroup label={t('production.createModal.optgroupDirect')}>
                   {directBoms.map((b) => (
                     <option key={b.item.id} value={b.item.id}>
                       {b.item.code} – {b.item.name} ({b.mold?.required_tonnage}T)
@@ -643,7 +681,7 @@ export default function ProductionView({
 
             <div>
               <label className="mb-1.5 block text-xs font-medium text-zinc-700">
-                Makine / Hat
+                {t('production.createModal.machineLabel')}
               </label>
               <select
                 value={selectedMachineId}
@@ -655,9 +693,11 @@ export default function ProductionView({
                   <option key={m.id} value={m.id}>
                     {m.code} (
                     {m.machine_type === 'ASSEMBLY_LINE'
-                      ? 'Montaj'
+                      ? t('production.machine.assemblyBadge')
                       : `${m.specs?.tonnage}T`}
-                    ) – Boş: {formatNumber(m.available_hours, 1)}s
+                    ) – {t('production.createModal.availableShort')}:{' '}
+                    {formatNumber(m.available_hours, 1)}
+                    {t('common.unitHoursShort')}
                   </option>
                 ))}
               </select>
@@ -667,7 +707,7 @@ export default function ProductionView({
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <label className="mb-1.5 block text-xs font-medium text-zinc-700">
-                Planlanan Miktar (adet)
+                {t('production.createModal.plannedQtyLabel')}
               </label>
               <input
                 type="number"
@@ -682,19 +722,27 @@ export default function ProductionView({
 
             <div className="rounded-md border border-zinc-200 bg-zinc-50 px-3.5 py-2.5">
               <div className="flex items-center justify-between text-[11px] font-medium text-zinc-500">
-                <span>Tahmini Toplam Süre</span>
+                <span>{t('production.createModal.estimatedDuration')}</span>
                 <span className="font-mono text-zinc-700 tabular-nums">
-                  {isAssemblyItem ? 'MNT-01' : `Min. ${requiredTonnage}T`}
+                  {isAssemblyItem
+                    ? 'MNT-01'
+                    : t('production.createModal.minTonnage', {
+                        tonnage: requiredTonnage,
+                      })}
                 </span>
               </div>
               <p className="mt-0.5 font-mono text-lg font-semibold text-zinc-950 tabular-nums">
-                {formatNumber(estimatedHours, 2)} saat
+                {formatNumber(estimatedHours, 2)} {t('common.unitHours')}
               </p>
               {selectedBom?.mold && (
                 <p className="text-[11px] text-zinc-500 tabular-nums">
                   <span className="font-mono">{selectedBom.mold.code}</span> ·{' '}
-                  {selectedBom.mold.setup_time_min} dk setup
-                  {purging.minutes > 0 && ` + ${purging.minutes} dk purging`}
+                  {selectedBom.mold.setup_time_min} {t('common.unitMin')}{' '}
+                  {t('production.createModal.setupLabel')}
+                  {purging.minutes > 0 &&
+                    ` + ${purging.minutes} ${t('common.unitMin')} ${t(
+                      'production.createModal.purgingLabel'
+                    )}`}
                 </p>
               )}
             </div>
@@ -708,8 +756,10 @@ export default function ProductionView({
                 className="mt-0.5 h-4 w-4 shrink-0 text-amber-600"
               />
               <div>
-                <p className="font-semibold">Sıra Bağımlı Temizlik (Purging) Süresi</p>
-                <p className="mt-0.5">{purging.note}</p>
+                <p className="font-semibold">
+                  {t('production.createModal.purgingAlertTitle')}
+                </p>
+                <p className="mt-0.5">{purgingNote}</p>
               </div>
             </div>
           )}
@@ -722,11 +772,13 @@ export default function ProductionView({
                 className="mt-0.5 h-4 w-4 shrink-0 text-red-600"
               />
               <div>
-                <p className="font-semibold">Hat Uyumsuzluğu</p>
+                <p className="font-semibold">
+                  {t('production.createModal.lineMismatchTitle')}
+                </p>
                 <p className="mt-0.5">
                   {isAssemblyItem
-                    ? 'Montaj ürünleri yalnızca Montaj Hattına (MNT-01) atanabilir.'
-                    : 'Enjeksiyon parçaları montaj hattına atanamaz; uygun tonajda bir enjeksiyon presi seçin.'}
+                    ? t('production.createModal.lineMismatchAssembly')
+                    : t('production.createModal.lineMismatchInjection')}
                 </p>
               </div>
             </div>
@@ -740,13 +792,18 @@ export default function ProductionView({
                 className="mt-0.5 h-4 w-4 shrink-0 text-red-600"
               />
               <div>
-                <p className="font-semibold">Tonaj Uyumsuzluğu</p>
+                <p className="font-semibold">
+                  {t('production.createModal.tonnageMismatchTitle')}
+                </p>
                 <p className="mt-0.5">
-                  Seçilen kalıp en az <strong>{requiredTonnage}T</strong> pres gerektiriyor;{' '}
+                  {t('production.createModal.tonnageMismatchBefore')}{' '}
+                  <strong>{requiredTonnage}T</strong>{' '}
+                  {t('production.createModal.tonnageMismatchMiddle')}{' '}
                   <span className="font-mono font-semibold">
                     {selectedMachine.code}
                   </span>{' '}
-                  ({machineTonnage}T) uygun değil.
+                  ({machineTonnage}T){' '}
+                  {t('production.createModal.tonnageMismatchAfter')}
                 </p>
               </div>
             </div>
@@ -760,12 +817,21 @@ export default function ProductionView({
                 className="mt-0.5 h-4 w-4 shrink-0 text-amber-600"
               />
               <div>
-                <p className="font-semibold">Kapasite Aşımı</p>
+                <p className="font-semibold">
+                  {t('production.createModal.capacityWarningTitle')}
+                </p>
                 <p className="mt-0.5 tabular-nums">
-                  {selectedMachine.code} boş kapasitesi{' '}
-                  <strong>{formatNumber(selectedMachine.available_hours, 2)} saat</strong>;
-                  bu iş emri{' '}
-                  <strong>{formatNumber(estimatedHours, 2)} saat</strong> gerektiriyor.
+                  {selectedMachine.code}{' '}
+                  {t('production.createModal.capacityAvailLabel')}{' '}
+                  <strong>
+                    {formatNumber(selectedMachine.available_hours, 2)}{' '}
+                    {t('common.unitHours')}
+                  </strong>
+                  ; {t('production.createModal.capacityReqLabel')}{' '}
+                  <strong>
+                    {formatNumber(estimatedHours, 2)} {t('common.unitHours')}
+                  </strong>
+                  {t('production.createModal.capacityReqEnd')}
                 </p>
               </div>
             </div>
@@ -775,7 +841,7 @@ export default function ProductionView({
           {bomPreview.length > 0 && (
             <div className="overflow-hidden rounded-md border border-zinc-200">
               <div className="border-b border-zinc-200 bg-zinc-50/80 px-3.5 py-2 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-                Malzeme / Yarı Mamul İhtiyacı Ön İzleme
+                {t('production.createModal.bomPreviewTitle')}
               </div>
               <table className="w-full text-left text-xs">
                 <tbody className="divide-y divide-zinc-100">
@@ -790,8 +856,8 @@ export default function ProductionView({
                         </span>
                       </td>
                       <td className="px-3.5 py-2 text-right font-mono text-zinc-800 tabular-nums">
-                        Gerekli: {formatNumber(comp.required, 2)}{' '}
-                        {comp.component_unit}
+                        {t('production.createModal.bomRequired')}:{' '}
+                        {formatNumber(comp.required, 2)} {comp.component_unit}
                       </td>
                       <td className="px-3.5 py-2 text-right font-mono tabular-nums">
                         <span
@@ -801,7 +867,8 @@ export default function ProductionView({
                               : 'font-medium text-red-700'
                           }
                         >
-                          Stok: {formatNumber(comp.component_current_stock, 2)}{' '}
+                          {t('production.createModal.bomStock')}:{' '}
+                          {formatNumber(comp.component_current_stock, 2)}{' '}
                           {comp.component_unit}
                           {!comp.sufficient &&
                             ` (-${formatNumber(comp.deficit, 2)})`}
@@ -821,14 +888,16 @@ export default function ProductionView({
               onClick={() => setIsModalOpen(false)}
               disabled={submitting}
             >
-              İptal
+              {t('common.cancel')}
             </Button>
             <Button
               type="submit"
               variant="primary"
               disabled={submitting || numericQty <= 0}
             >
-              {submitting ? 'Oluşturuluyor...' : 'İş Emrini Oluştur'}
+              {submitting
+                ? t('common.creating')
+                : t('production.createModal.submit')}
             </Button>
           </div>
         </form>
@@ -839,10 +908,12 @@ export default function ProductionView({
         isOpen={Boolean(completeTargetWo)}
         title={
           completeTargetWo
-            ? `İş Emri Tamamlama · ${completeTargetWo.wo_no}`
-            : 'İş Emri Tamamlama'
+            ? t('production.completeModal.titleWithNo', {
+                woNo: completeTargetWo.wo_no,
+              })
+            : t('production.completeModal.title')
         }
-        subtitle="Üretim firesini kaydedin veya sevkiyat öncesi Final Kalite Muayenesi zorunlu tutun."
+        subtitle={t('production.completeModal.subtitle')}
         onClose={() => setCompleteTargetWo(null)}
         maxWidth="max-w-md"
       >
@@ -850,22 +921,25 @@ export default function ProductionView({
           <form onSubmit={handleConfirmComplete} className="space-y-4 p-5">
             <div className="rounded-md border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-xs">
               <div className="flex justify-between">
-                <span className="text-zinc-500">Ürün</span>
+                <span className="text-zinc-500">{t('production.table.item')}</span>
                 <span className="font-mono font-medium text-zinc-950">
                   {completeTargetWo.item_code} · {completeTargetWo.item_name}
                 </span>
               </div>
               <div className="mt-1 flex justify-between">
-                <span className="text-zinc-500">Planlanan Miktar</span>
+                <span className="text-zinc-500">
+                  {t('production.completeModal.plannedQty')}
+                </span>
                 <span className="font-mono font-medium text-zinc-950 tabular-nums">
-                  {formatNumber(completeTargetWo.planned_qty, 0)} adet
+                  {formatNumber(completeTargetWo.planned_qty, 0)}{' '}
+                  {t('common.unitPcs')}
                 </span>
               </div>
             </div>
 
             <div>
               <label className="mb-1.5 block text-xs font-medium text-zinc-700">
-                Üretim Firesi (adet)
+                {t('production.completeModal.scrapQtyLabel')}
               </label>
               <input
                 type="number"
@@ -877,7 +951,7 @@ export default function ProductionView({
                 className={`${INPUT_CLASS} tabular-nums`}
               />
               <p className="mt-1 text-[11px] text-zinc-500 tabular-nums">
-                Sağlam üretim:{' '}
+                {t('production.completeModal.goodQtyLabel')}:{' '}
                 <strong className="text-zinc-900">
                   {formatNumber(
                     Math.max(
@@ -887,9 +961,9 @@ export default function ProductionView({
                     ),
                     0
                   )}{' '}
-                  adet
+                  {t('common.unitPcs')}
                 </strong>{' '}
-                (Fire girilirse otomatik NCR kaydı açılır.)
+                ({t('production.completeModal.scrapNcrHint')})
               </p>
             </div>
 
@@ -903,11 +977,10 @@ export default function ProductionView({
                 />
                 <span>
                   <span className="font-medium text-zinc-900">
-                    Final Kalite Muayenesine Gönder
+                    {t('production.completeModal.requireFinalQcTitle')}
                   </span>
                   <span className="mt-0.5 block text-[11px] text-zinc-500">
-                    Sağlam ürünler kalite onayına alınır; muayene geçmeden
-                    müşteri sevkiyatı yapılamaz.
+                    {t('production.completeModal.requireFinalQcDesc')}
                   </span>
                 </span>
               </label>
@@ -919,7 +992,7 @@ export default function ProductionView({
                 variant="secondary"
                 onClick={() => setCompleteTargetWo(null)}
               >
-                Vazgeç
+                {t('common.dismiss')}
               </Button>
               <Button
                 type="submit"
@@ -927,8 +1000,8 @@ export default function ProductionView({
                 disabled={busyWoId === completeTargetWo.id}
               >
                 {busyWoId === completeTargetWo.id
-                  ? 'Kaydediliyor...'
-                  : 'Üretimi Tamamla'}
+                  ? t('common.saving')
+                  : t('production.completeModal.submit')}
               </Button>
             </div>
           </form>
@@ -940,10 +1013,12 @@ export default function ProductionView({
         isOpen={Boolean(reassignTargetWo)}
         title={
           reassignTargetWo
-            ? `Alternatif Makineye Aktar · ${reassignTargetWo.wo_no}`
-            : 'Alternatif Makineye Aktar'
+            ? t('production.reassignModal.titleWithNo', {
+                woNo: reassignTargetWo.wo_no,
+              })
+            : t('production.reassignModal.title')
         }
-        subtitle="Arıza veya bakım nedeniyle iş emrini uyumlu, müsait bir makineye aktarın."
+        subtitle={t('production.reassignModal.subtitle')}
         onClose={() => setReassignTargetWo(null)}
         maxWidth="max-w-md"
       >
@@ -951,33 +1026,36 @@ export default function ProductionView({
           <form onSubmit={handleConfirmReassign} className="space-y-4 p-5">
             <div className="rounded-md border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-xs">
               <div className="flex justify-between">
-                <span className="text-zinc-500">Mevcut Makine</span>
+                <span className="text-zinc-500">
+                  {t('production.reassignModal.currentMachine')}
+                </span>
                 <span className="font-mono font-semibold text-zinc-950">
                   {reassignTargetWo.machine_code}
                 </span>
               </div>
               <div className="mt-1 flex justify-between">
-                <span className="text-zinc-500">İş Emri Süresi</span>
+                <span className="text-zinc-500">
+                  {t('production.reassignModal.workOrderDuration')}
+                </span>
                 <span className="font-mono text-zinc-900 tabular-nums">
-                  {formatNumber(reassignTargetWo.estimated_hours, 2)} saat
+                  {formatNumber(reassignTargetWo.estimated_hours, 2)}{' '}
+                  {t('common.unitHours')}
                 </span>
               </div>
             </div>
 
             {loadingAlternatives ? (
               <p className="py-4 text-center text-xs text-zinc-500">
-                Uyumlu alternatif makineler aranıyor...
+                {t('production.reassignModal.searching')}
               </p>
             ) : alternativeMachines.length === 0 ? (
               <div className="rounded-md border border-red-200 bg-red-50 px-3.5 py-3 text-xs text-red-700">
-                Şu anda uygun tonaj ve boş kapasiteye sahip aktif alternatif
-                makine bulunamadı. Diğer makinelerde fazla mesai açmayı veya
-                bakımı tamamlamayı deneyin.
+                {t('production.reassignModal.noAlternatives')}
               </div>
             ) : (
               <div>
                 <label className="mb-1.5 block text-xs font-medium text-zinc-700">
-                  Hedef Alternatif Makine
+                  {t('production.reassignModal.targetMachineLabel')}
                 </label>
                 <select
                   value={selectedAltMachineId}
@@ -987,8 +1065,10 @@ export default function ProductionView({
                 >
                   {alternativeMachines.map((alt) => (
                     <option key={alt.id} value={alt.id}>
-                      {alt.code} – {alt.name} (Boş:{' '}
-                      {formatNumber(alt.available_hours, 1)}s)
+                      {alt.code} – {alt.name} (
+                      {t('production.createModal.availableShort')}:{' '}
+                      {formatNumber(alt.available_hours, 1)}
+                      {t('common.unitHoursShort')})
                     </option>
                   ))}
                 </select>
@@ -1001,7 +1081,7 @@ export default function ProductionView({
                 variant="secondary"
                 onClick={() => setReassignTargetWo(null)}
               >
-                İptal
+                {t('common.cancel')}
               </Button>
               <Button
                 type="submit"
@@ -1011,8 +1091,8 @@ export default function ProductionView({
                 }
               >
                 {busyWoId === reassignTargetWo.id
-                  ? 'Aktarılıyor...'
-                  : 'Makineye Aktar'}
+                  ? t('production.reassignModal.submitting')
+                  : t('production.reassignModal.submit')}
               </Button>
             </div>
           </form>

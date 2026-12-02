@@ -2,35 +2,35 @@ import React, { useMemo, useState } from 'react';
 import { Plus, ClipboardCheck, Zap, FileWarning } from 'lucide-react';
 import StatusBadge from '../components/StatusBadge';
 import { Button, Card, INPUT_CLASS, Modal, SectionHeader } from '../components/ui';
+import { useI18n } from '../i18n/I18nProvider';
 
 const SUBTABS = [
-  { id: 'overview', label: 'Genel Bakış & SPC' },
-  { id: 'inspections', label: 'Muayeneler & Planlar' },
-  { id: 'ncrs', label: 'NCR / CAPA & 5-Why' },
-  { id: 'events', label: 'Kalite Olayları' },
+  { id: 'overview', labelKey: 'quality.subtabs.overview' },
+  { id: 'inspections', labelKey: 'quality.subtabs.inspections' },
+  { id: 'ncrs', labelKey: 'quality.subtabs.ncrs' },
+  { id: 'events', labelKey: 'quality.subtabs.events' },
 ];
 
 const DEFECT_CATEGORIES = [
-  'Boyutsal Sapma',
-  'Çapak / Yüzey Kusuru',
-  'Hammadde Nem / Kirlilik',
-  'Renk Sapması',
-  'Montaj Hatası',
-  'Final Muayene Reddi',
+  { value: 'Boyutsal Sapma', labelKey: 'quality.defectCategories.dimensionalDeviation' },
+  { value: 'Çapak / Yüzey Kusuru', labelKey: 'quality.defectCategories.burrSurfaceDefect' },
+  { value: 'Hammadde Nem / Kirlilik', labelKey: 'quality.defectCategories.rawMaterialMoisture' },
+  { value: 'Renk Sapması', labelKey: 'quality.defectCategories.colorDeviation' },
+  { value: 'Montaj Hatası', labelKey: 'quality.defectCategories.assemblyError' },
+  { value: 'Final Muayene Reddi', labelKey: 'quality.defectCategories.finalInspectionReject' },
 ];
 
-function formatNumber(val, decimals = 2) {
-  return Number(val || 0).toLocaleString('tr-TR', {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: decimals,
-  });
-}
+const DEFECT_CATEGORY_KEY_BY_VALUE = Object.fromEntries(
+  DEFECT_CATEGORIES.map((c) => [c.value, c.labelKey])
+);
 
 function SpcLineChart({ title, subtitle, points, yKey, ucl, cl, lcl, unit }) {
+  const { t, formatNumber } = useI18n();
+
   if (!points || points.length === 0) {
     return (
       <div className="px-4 py-8 text-center text-xs text-zinc-500">
-        Kontrol grafiği için yeterli ölçüm kaydı yok.
+        {t('quality.spc.empty')}
       </div>
     );
   }
@@ -64,9 +64,9 @@ function SpcLineChart({ title, subtitle, points, yKey, ucl, cl, lcl, unit }) {
           <p className="text-[11px] text-zinc-500">{subtitle}</p>
         </div>
         <div className="flex items-center gap-3 font-mono text-[11px] text-zinc-500 tabular-nums">
-          <span>UCL: {formatNumber(ucl, 2)}{unit}</span>
-          <span>CL: {formatNumber(cl, 2)}{unit}</span>
-          <span>LCL: {formatNumber(lcl, 2)}{unit}</span>
+          <span>{t('quality.spc.ucl')}: {formatNumber(ucl, 2)}{unit}</span>
+          <span>{t('quality.spc.cl')}: {formatNumber(cl, 2)}{unit}</span>
+          <span>{t('quality.spc.lcl')}: {formatNumber(lcl, 2)}{unit}</span>
         </div>
       </div>
 
@@ -113,6 +113,11 @@ function SpcLineChart({ title, subtitle, points, yKey, ucl, cl, lcl, unit }) {
           const cy = yPos(Number(p[yKey]));
           return (
             <g key={`${p.inspection_no}-${i}`}>
+              <title>
+                {`${p.inspection_no}: ${formatNumber(p[yKey], 2)}${unit}${
+                  p.out_of_control ? ` (${t('quality.spc.outOfControl')})` : ''
+                }`}
+              </title>
               <circle
                 cx={cx}
                 cy={cy}
@@ -151,6 +156,7 @@ export default function QualityView({
   onApplyNcrDisposition,
   onTriggerEvent,
 }) {
+  const { t, formatNumber } = useI18n();
   const [subTab, setSubTab] = useState('overview');
   const [isNewInsOpen, setIsNewInsOpen] = useState(false);
   const [newInsForm, setNewInsForm] = useState({
@@ -179,7 +185,7 @@ export default function QualityView({
     why4: '',
     why5: '',
     capa_action: '',
-    capa_owner: 'Kalite Mühendisliği',
+    capa_owner: '',
     capa_status: 'IN_PROGRESS',
   });
   const [dispModal, setDispModal] = useState(null);
@@ -195,6 +201,12 @@ export default function QualityView({
     () => (eventCatalog || []).filter((e) => e.category === 'QUALITY'),
     [eventCatalog]
   );
+
+  const translateDefectCategory = (category) => {
+    if (!category) return '';
+    const key = DEFECT_CATEGORY_KEY_BY_VALUE[category];
+    return key ? t(key) : category;
+  };
 
   const openNewInspection = () => {
     setNewInsForm({
@@ -231,7 +243,7 @@ export default function QualityView({
       why4: whys[3] || '',
       why5: whys[4] || '',
       capa_action: ncr.capa_action || '',
-      capa_owner: ncr.capa_owner || 'Kalite Mühendisliği',
+      capa_owner: ncr.capa_owner || t('quality.ncr.defaultCapaOwner'),
       capa_status: ncr.capa_status || 'IN_PROGRESS',
     });
   };
@@ -274,7 +286,7 @@ export default function QualityView({
         parsedSamples.length >= 2
           ? [
               {
-                parameter: 'Ölçüm',
+                parameter: t('quality.recordModal.defaultMeasurementParam'),
                 unit: recordModalIns.item_unit,
                 samples: parsedSamples,
               },
@@ -308,7 +320,7 @@ export default function QualityView({
           ncrForm.why5,
         ].filter((w) => w.trim().length > 0),
         capa_action: ncrForm.capa_action,
-        capa_owner: ncrForm.capa_owner,
+        capa_owner: ncrForm.capa_owner || t('quality.ncr.defaultCapaOwner'),
         capa_status: ncrForm.capa_status,
       });
       if (ok) setNcrModal(null);
@@ -337,25 +349,25 @@ export default function QualityView({
       {/* Sub-navigation bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="inline-flex flex-wrap rounded-md bg-zinc-100 p-0.5">
-          {SUBTABS.map((t) => (
+          {SUBTABS.map((tab) => (
             <button
-              key={t.id}
+              key={tab.id}
               type="button"
-              onClick={() => setSubTab(t.id)}
+              onClick={() => setSubTab(tab.id)}
               className={`rounded-[5px] px-3 py-1.5 text-xs font-medium transition-colors ${
-                subTab === t.id
+                subTab === tab.id
                   ? 'bg-white text-zinc-950 shadow-2xs'
                   : 'text-zinc-600 hover:text-zinc-950'
               }`}
             >
-              {t.label}
+              {t(tab.labelKey)}
             </button>
           ))}
         </div>
 
         <Button type="button" variant="primary" onClick={openNewInspection}>
           <Plus strokeWidth={1.75} className="h-4 w-4" />
-          Yeni Muayene Oluştur
+          {t('quality.newInspectionBtn')}
         </Button>
       </div>
 
@@ -363,38 +375,41 @@ export default function QualityView({
       {kpis && (
         <div className="grid grid-cols-2 divide-y divide-zinc-200 rounded-lg border border-zinc-200 bg-white lg:grid-cols-5 lg:divide-x lg:divide-y-0">
           <div className="px-4 py-3.5">
-            <p className="text-xs font-medium text-zinc-500">İlk Geçiş Verimi (FPY)</p>
+            <p className="text-xs font-medium text-zinc-500">{t('quality.kpi.fpyTitle')}</p>
             <p className="mt-1 font-mono text-2xl font-semibold text-zinc-950 tabular-nums">
-              %{formatNumber(kpis.fpy_pct, 1)}
+              {t('quality.pct', { value: formatNumber(kpis.fpy_pct, 1) })}
             </p>
             <p className="mt-0.5 text-[11px] text-zinc-500 tabular-nums">
-              {kpis.total_inspections_count} toplam muayene
+              {t('quality.kpi.totalInspections', { count: kpis.total_inspections_count })}
             </p>
           </div>
           <div className="px-4 py-3.5">
-            <p className="text-xs font-medium text-zinc-500">Hata Oranı &amp; PPM</p>
+            <p className="text-xs font-medium text-zinc-500">{t('quality.kpi.defectRatePpmTitle')}</p>
             <p
               className={`mt-1 font-mono text-2xl font-semibold tabular-nums ${
                 kpis.defect_rate_pct > 5 ? 'text-red-700' : 'text-zinc-950'
               }`}
             >
-              %{formatNumber(kpis.defect_rate_pct, 2)}
+              {t('quality.pct', { value: formatNumber(kpis.defect_rate_pct, 2) })}
             </p>
             <p className="mt-0.5 font-mono text-[11px] text-zinc-500 tabular-nums">
-              {formatNumber(kpis.ppm, 0)} PPM
+              {t('quality.kpi.ppmValue', { ppm: formatNumber(kpis.ppm, 0) })}
             </p>
           </div>
           <div className="px-4 py-3.5">
-            <p className="text-xs font-medium text-zinc-500">Hurda / Rework Oranı</p>
+            <p className="text-xs font-medium text-zinc-500">{t('quality.kpi.scrapReworkTitle')}</p>
             <p className="mt-1 font-mono text-2xl font-semibold text-zinc-950 tabular-nums">
               {formatNumber(kpis.total_scrap_qty, 0)}
             </p>
             <p className="mt-0.5 text-[11px] text-zinc-500 tabular-nums">
-              Fire %{formatNumber(kpis.scrap_rate_pct, 1)} · Rework %{formatNumber(kpis.rework_rate_pct, 1)}
+              {t('quality.kpi.scrapReworkSub', {
+                scrap: formatNumber(kpis.scrap_rate_pct, 1),
+                rework: formatNumber(kpis.rework_rate_pct, 1),
+              })}
             </p>
           </div>
           <div className="px-4 py-3.5">
-            <p className="text-xs font-medium text-zinc-500">Açık NCR / Bekleyen</p>
+            <p className="text-xs font-medium text-zinc-500">{t('quality.kpi.openNcrPendingTitle')}</p>
             <p
               className={`mt-1 font-mono text-2xl font-semibold tabular-nums ${
                 kpis.open_ncr_count > 0 ? 'text-red-700' : 'text-zinc-950'
@@ -406,11 +421,11 @@ export default function QualityView({
               </span>
             </p>
             <p className="mt-0.5 text-[11px] text-zinc-500">
-              Açık NCR · Bekleyen muayene
+              {t('quality.kpi.openNcrPendingSub')}
             </p>
           </div>
           <div className="px-4 py-3.5">
-            <p className="text-xs font-medium text-zinc-500">Karantina &amp; Kalite Bekleyen</p>
+            <p className="text-xs font-medium text-zinc-500">{t('quality.kpi.quarantineTitle')}</p>
             <p
               className={`mt-1 font-mono text-2xl font-semibold tabular-nums ${
                 kpis.quarantined_stock_total > 0 ? 'text-amber-700' : 'text-zinc-950'
@@ -419,7 +434,9 @@ export default function QualityView({
               {formatNumber(kpis.quarantined_stock_total, 0)}
             </p>
             <p className="mt-0.5 text-[11px] text-zinc-500 tabular-nums">
-              Onay bekleyen: {formatNumber(kpis.pending_qc_stock_total, 0)}
+              {t('quality.kpi.pendingQcSub', {
+                count: formatNumber(kpis.pending_qc_stock_total, 0),
+              })}
             </p>
           </div>
         </div>
@@ -432,16 +449,24 @@ export default function QualityView({
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             <Card>
               <SectionHeader
-                title="SPC X-bar Kontrol Grafiği"
+                title={t('quality.spc.xbarCardTitle')}
                 subtitle={
                   spc?.xbar_r?.parameter
-                    ? `${spc.xbar_r.item_code} · ${spc.xbar_r.parameter} (n=${spc.xbar_r.subgroup_size}) · Kontrol dışı: ${spc.xbar_r.out_of_control_count}`
-                    : 'Ölçüm verileri'
+                    ? t('quality.spc.xbarCardSubtitle', {
+                        itemCode: spc.xbar_r.item_code,
+                        parameter: spc.xbar_r.parameter,
+                        n: spc.xbar_r.subgroup_size,
+                        ooc: spc.xbar_r.out_of_control_count,
+                      })
+                    : t('quality.spc.measurementData')
                 }
               />
               <SpcLineChart
-                title="Alt Grup Ortalamaları (X-bar)"
-                subtitle={`R-bar: ${formatNumber(spc?.xbar_r?.r_bar, 3)} · UCL_R: ${formatNumber(spc?.xbar_r?.ucl_r, 3)}`}
+                title={t('quality.spc.xbarChartTitle')}
+                subtitle={t('quality.spc.xbarChartSubtitle', {
+                  rbar: formatNumber(spc?.xbar_r?.r_bar, 3),
+                  uclr: formatNumber(spc?.xbar_r?.ucl_r, 3),
+                })}
                 points={spc?.xbar_r?.points || []}
                 yKey="xbar"
                 ucl={spc?.xbar_r?.ucl_x || 0}
@@ -453,12 +478,15 @@ export default function QualityView({
 
             <Card>
               <SectionHeader
-                title="SPC P Kontrol Grafiği (Hata Oranı %)"
-                subtitle={`Ortalama p-bar: %${formatNumber(spc?.p_chart?.p_bar_pct, 2)} · Kontrol dışı: ${spc?.p_chart?.out_of_control_count || 0}`}
+                title={t('quality.spc.pChartCardTitle')}
+                subtitle={t('quality.spc.pChartCardSubtitle', {
+                  pbar: formatNumber(spc?.p_chart?.p_bar_pct, 2),
+                  ooc: spc?.p_chart?.out_of_control_count || 0,
+                })}
               />
               <SpcLineChart
-                title="Parti Hata Oranı (%)"
-                subtitle="Gerçek muayene kayıtlarından hesaplanan 3-sigma kontrol limitleri"
+                title={t('quality.spc.pChartTitle')}
+                subtitle={t('quality.spc.pChartSubtitle')}
                 points={spc?.p_chart?.points || []}
                 yKey="p_pct"
                 ucl={
@@ -477,12 +505,12 @@ export default function QualityView({
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
             <Card>
               <SectionHeader
-                title="Hata Pareto Analizi"
-                subtitle="Hata türlerine göre miktar ve kümülatif pay (%)"
+                title={t('quality.pareto.title')}
+                subtitle={t('quality.pareto.subtitle')}
               />
               {qualityDashboard.pareto_defects.length === 0 ? (
                 <div className="px-4 py-8 text-center text-xs text-zinc-500">
-                  Hata kaydı bulunmuyor.
+                  {t('quality.pareto.empty')}
                 </div>
               ) : (
                 <div className="divide-y divide-zinc-100 p-4">
@@ -490,10 +518,14 @@ export default function QualityView({
                     <div key={row.category} className="py-2.5 first:pt-0 last:pb-0">
                       <div className="flex items-center justify-between text-xs">
                         <span className="font-medium text-zinc-900">
-                          {row.category}
+                          {translateDefectCategory(row.category)}
                         </span>
                         <span className="font-mono text-zinc-700 tabular-nums">
-                          {formatNumber(row.qty, 0)} ({formatNumber(row.share_pct, 1)}% · Küm. %{formatNumber(row.cumulative_pct, 1)})
+                          {t('quality.pareto.rowStats', {
+                            qty: formatNumber(row.qty, 0),
+                            share: formatNumber(row.share_pct, 1),
+                            cum: formatNumber(row.cumulative_pct, 1),
+                          })}
                         </span>
                       </div>
                       <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-zinc-100">
@@ -510,18 +542,18 @@ export default function QualityView({
 
             <Card>
               <SectionHeader
-                title="Tedarikçi Kalite Performansı"
-                subtitle="Giriş muayenelerinden hesaplanan gerçek kabul oranı ve PPM"
+                title={t('quality.supplierQuality.title')}
+                subtitle={t('quality.supplierQuality.subtitle')}
               />
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead className="border-b border-zinc-200 bg-zinc-50/80 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
                     <tr>
-                      <th className="px-4 py-2.5">Tedarikçi</th>
-                      <th className="px-4 py-2.5 text-right">Parti</th>
-                      <th className="px-4 py-2.5 text-right">Kabul %</th>
-                      <th className="px-4 py-2.5 text-right">PPM</th>
-                      <th className="px-4 py-2.5 text-right">NCR</th>
+                      <th className="px-4 py-2.5">{t('quality.supplierQuality.colSupplier')}</th>
+                      <th className="px-4 py-2.5 text-right">{t('quality.supplierQuality.colLots')}</th>
+                      <th className="px-4 py-2.5 text-right">{t('quality.supplierQuality.colAcceptance')}</th>
+                      <th className="px-4 py-2.5 text-right">{t('quality.supplierQuality.colPpm')}</th>
+                      <th className="px-4 py-2.5 text-right">{t('quality.supplierQuality.colNcr')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-zinc-100">
@@ -543,7 +575,7 @@ export default function QualityView({
                             sq.acceptance_pct < 95 ? 'text-red-700' : 'text-emerald-700'
                           }`}
                         >
-                          %{formatNumber(sq.acceptance_pct, 1)}
+                          {t('quality.pct', { value: formatNumber(sq.acceptance_pct, 1) })}
                         </td>
                         <td className="px-4 py-2.5 text-right font-mono tabular-nums">
                           {formatNumber(sq.ppm, 0)}
@@ -562,20 +594,20 @@ export default function QualityView({
           {/* Quality-Adjusted MRP Impact */}
           <Card>
             <SectionHeader
-              title="Kalite Karantinası & MRP Net İhtiyaç Etkisi"
-              subtitle="Karantinadaki ve onay bekleyen stoklar kullanılabilir stoktan hariç tutularak MRP yeniden hesaplanır."
+              title={t('quality.mrpImpact.title')}
+              subtitle={t('quality.mrpImpact.subtitle')}
             />
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-zinc-200 bg-zinc-50/80 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
                   <tr>
-                    <th className="px-4 py-2.5">SKU</th>
-                    <th className="px-4 py-2.5">Malzeme</th>
-                    <th className="px-4 py-2.5 text-right">Kullanılabilir</th>
-                    <th className="px-4 py-2.5 text-right">Onay Bekleyen</th>
-                    <th className="px-4 py-2.5 text-right">Karantina</th>
-                    <th className="px-4 py-2.5 text-right">Brüt MRP</th>
-                    <th className="px-4 py-2.5 text-right">Net Açık</th>
+                    <th className="px-4 py-2.5">{t('quality.mrpImpact.colSku')}</th>
+                    <th className="px-4 py-2.5">{t('quality.mrpImpact.colItem')}</th>
+                    <th className="px-4 py-2.5 text-right">{t('quality.mrpImpact.colUsable')}</th>
+                    <th className="px-4 py-2.5 text-right">{t('quality.mrpImpact.colPendingQc')}</th>
+                    <th className="px-4 py-2.5 text-right">{t('quality.mrpImpact.colQuarantine')}</th>
+                    <th className="px-4 py-2.5 text-right">{t('quality.mrpImpact.colGrossMrp')}</th>
+                    <th className="px-4 py-2.5 text-right">{t('quality.mrpImpact.colNetShortage')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-100">
@@ -622,21 +654,21 @@ export default function QualityView({
         <div className="space-y-5">
           <Card>
             <SectionHeader
-              title="Kalite Muayene Kayıtları"
-              subtitle="Giriş, proses içi ve final kalite kontrolleri; bekleyen muayeneler sonuçlandırıldığında stoklar güncellenir."
+              title={t('quality.inspections.title')}
+              subtitle={t('quality.inspections.subtitle')}
             />
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-zinc-200 bg-zinc-50/80 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
                   <tr>
-                    <th className="px-4 py-2.5">Muayene No</th>
-                    <th className="px-4 py-2.5">Aşama</th>
-                    <th className="px-4 py-2.5">Ürün</th>
-                    <th className="px-4 py-2.5">Kaynak</th>
-                    <th className="px-4 py-2.5 text-right">Parti</th>
-                    <th className="px-4 py-2.5 text-right">Onay / Red</th>
-                    <th className="px-4 py-2.5 text-center">Durum</th>
-                    <th className="px-4 py-2.5 text-right">İşlem</th>
+                    <th className="px-4 py-2.5">{t('quality.inspections.colNo')}</th>
+                    <th className="px-4 py-2.5">{t('quality.inspections.colStage')}</th>
+                    <th className="px-4 py-2.5">{t('quality.inspections.colItem')}</th>
+                    <th className="px-4 py-2.5">{t('quality.inspections.colSource')}</th>
+                    <th className="px-4 py-2.5 text-right">{t('quality.inspections.colLot')}</th>
+                    <th className="px-4 py-2.5 text-right">{t('quality.inspections.colPassFail')}</th>
+                    <th className="px-4 py-2.5 text-center">{t('common.status')}</th>
+                    <th className="px-4 py-2.5 text-right">{t('common.actions')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-100">
@@ -685,10 +717,12 @@ export default function QualityView({
                             onClick={() => openRecordModal(ins)}
                           >
                             <ClipboardCheck strokeWidth={1.75} className="h-3.5 w-3.5" />
-                            Sonuç Kaydet
+                            {t('quality.inspections.recordResultBtn')}
                           </Button>
                         ) : (
-                          <span className="text-zinc-400">Gün {ins.inspection_day}</span>
+                          <span className="text-zinc-400">
+                            {t('common.unitDayCap')} {ins.inspection_day}
+                          </span>
                         )}
                       </td>
                     </tr>
@@ -700,19 +734,19 @@ export default function QualityView({
 
           <Card>
             <SectionHeader
-              title="Kalite Muayene Planları"
-              subtitle="Ürün bazlı toleranslar (LSL / Hedef / USL) ve örneklem sıklıkları"
+              title={t('quality.plans.title')}
+              subtitle={t('quality.plans.subtitle')}
             />
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-zinc-200 bg-zinc-50/80 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
                   <tr>
-                    <th className="px-4 py-2.5">Plan Kodu</th>
-                    <th className="px-4 py-2.5">Aşama</th>
-                    <th className="px-4 py-2.5">Ürün</th>
-                    <th className="px-4 py-2.5">Operasyon</th>
-                    <th className="px-4 py-2.5 text-right">Örneklem</th>
-                    <th className="px-4 py-2.5">Parametreler (LSL – USL)</th>
+                    <th className="px-4 py-2.5">{t('quality.plans.colCode')}</th>
+                    <th className="px-4 py-2.5">{t('quality.plans.colStage')}</th>
+                    <th className="px-4 py-2.5">{t('quality.plans.colItem')}</th>
+                    <th className="px-4 py-2.5">{t('quality.plans.colOperation')}</th>
+                    <th className="px-4 py-2.5 text-right">{t('quality.plans.colSample')}</th>
+                    <th className="px-4 py-2.5">{t('quality.plans.colParameters')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-100">
@@ -757,26 +791,26 @@ export default function QualityView({
       {subTab === 'ncrs' && (
         <Card>
           <SectionHeader
-            title="Uygunsuzluk Raporları (NCR), 5-Why ve CAPA"
-            subtitle="Karantina stokları için hurda, yeniden işleme (Rework) veya tedarikçi iadesi kararı uygulayın."
+            title={t('quality.ncr.title')}
+            subtitle={t('quality.ncr.subtitle')}
           />
           {ncrs.length === 0 ? (
             <div className="px-4 py-10 text-center text-xs text-zinc-500">
-              Henüz uygunsuzluk raporu (NCR) bulunmuyor.
+              {t('quality.ncr.empty')}
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-zinc-200 bg-zinc-50/80 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
                   <tr>
-                    <th className="px-4 py-2.5">NCR No</th>
-                    <th className="px-4 py-2.5">Ürün</th>
-                    <th className="px-4 py-2.5">Hata Kategorisi</th>
-                    <th className="px-4 py-2.5 text-right">Miktar</th>
-                    <th className="px-4 py-2.5 text-center">Önem</th>
-                    <th className="px-4 py-2.5 text-center">Karar</th>
-                    <th className="px-4 py-2.5 text-center">Durum</th>
-                    <th className="px-4 py-2.5 text-right">İşlem</th>
+                    <th className="px-4 py-2.5">{t('quality.ncr.colNo')}</th>
+                    <th className="px-4 py-2.5">{t('quality.ncr.colItem')}</th>
+                    <th className="px-4 py-2.5">{t('quality.ncr.colDefectCategory')}</th>
+                    <th className="px-4 py-2.5 text-right">{t('quality.ncr.colQty')}</th>
+                    <th className="px-4 py-2.5 text-center">{t('quality.ncr.colSeverity')}</th>
+                    <th className="px-4 py-2.5 text-center">{t('quality.ncr.colDisposition')}</th>
+                    <th className="px-4 py-2.5 text-center">{t('common.status')}</th>
+                    <th className="px-4 py-2.5 text-right">{t('common.actions')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-100">
@@ -792,7 +826,7 @@ export default function QualityView({
                         <span className="ml-1.5 text-zinc-500">{ncr.item_name}</span>
                       </td>
                       <td className="px-4 py-2.5 text-zinc-700">
-                        {ncr.defect_category}
+                        {translateDefectCategory(ncr.defect_category)}
                       </td>
                       <td className="px-4 py-2.5 text-right font-mono font-medium tabular-nums">
                         {formatNumber(ncr.qty_affected, 0)} {ncr.item_unit}
@@ -815,7 +849,7 @@ export default function QualityView({
                             onClick={() => openNcrAnalysisModal(ncr)}
                           >
                             <FileWarning strokeWidth={1.75} className="h-3.5 w-3.5" />
-                            5-Why / CAPA
+                            {t('quality.ncr.fiveWhyCapaBtn')}
                           </Button>
                           {ncr.status !== 'CLOSED' && (
                             <Button
@@ -833,7 +867,7 @@ export default function QualityView({
                                 });
                               }}
                             >
-                              Karar Ver
+                              {t('quality.ncr.decideBtn')}
                             </Button>
                           )}
                         </div>
@@ -858,7 +892,7 @@ export default function QualityView({
                     {ev.code}
                   </span>
                   <span className="font-mono text-[11px] text-zinc-500">
-                    Önerilen: Gün {ev.recommended_day}
+                    {t('quality.events.recommendedDay', { day: ev.recommended_day })}
                   </span>
                 </div>
                 <h3 className="mt-1.5 text-sm font-semibold text-zinc-950">
@@ -876,7 +910,7 @@ export default function QualityView({
                   onClick={() => onTriggerEvent(ev.code)}
                 >
                   <Zap strokeWidth={1.75} className="h-3.5 w-3.5" />
-                  Kalite Olayını Tetikle
+                  {t('quality.events.triggerBtn')}
                 </Button>
               </div>
             </Card>
@@ -887,7 +921,7 @@ export default function QualityView({
       {/* New Inspection Modal */}
       <Modal
         isOpen={isNewInsOpen}
-        title="Yeni Kalite Muayenesi Oluştur"
+        title={t('quality.createModal.title')}
         onClose={() => setIsNewInsOpen(false)}
         maxWidth="max-w-lg"
       >
@@ -895,7 +929,7 @@ export default function QualityView({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="mb-1.5 block text-xs font-medium text-zinc-700">
-                Muayene Aşaması
+                {t('quality.createModal.stageLabel')}
               </label>
               <select
                 value={newInsForm.inspection_type}
@@ -904,14 +938,14 @@ export default function QualityView({
                 }
                 className={INPUT_CLASS}
               >
-                <option value="INCOMING">Giriş Kalite (Hammadde)</option>
-                <option value="IN_PROCESS">Proses İçi Kontrol</option>
-                <option value="FINAL">Final Kalite (Mamul)</option>
+                <option value="INCOMING">{t('quality.createModal.stageIncoming')}</option>
+                <option value="IN_PROCESS">{t('quality.createModal.stageInProcess')}</option>
+                <option value="FINAL">{t('quality.createModal.stageFinal')}</option>
               </select>
             </div>
             <div>
               <label className="mb-1.5 block text-xs font-medium text-zinc-700">
-                Malzeme / Ürün
+                {t('quality.createModal.itemLabel')}
               </label>
               <select
                 value={newInsForm.item_id}
@@ -933,7 +967,7 @@ export default function QualityView({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="mb-1.5 block text-xs font-medium text-zinc-700">
-                Parti Miktarı
+                {t('quality.createModal.lotQtyLabel')}
               </label>
               <input
                 type="number"
@@ -948,7 +982,7 @@ export default function QualityView({
             </div>
             <div>
               <label className="mb-1.5 block text-xs font-medium text-zinc-700">
-                Örneklem (n)
+                {t('quality.createModal.sampleSizeLabel')}
               </label>
               <input
                 type="number"
@@ -967,7 +1001,7 @@ export default function QualityView({
           {newInsForm.inspection_type === 'IN_PROCESS' && (
             <div>
               <label className="mb-1.5 block text-xs font-medium text-zinc-700">
-                Makine
+                {t('quality.createModal.machineLabel')}
               </label>
               <select
                 value={newInsForm.machine_id}
@@ -988,7 +1022,7 @@ export default function QualityView({
           {newInsForm.inspection_type === 'INCOMING' && (
             <div>
               <label className="mb-1.5 block text-xs font-medium text-zinc-700">
-                Tedarikçi
+                {t('quality.createModal.supplierLabel')}
               </label>
               <select
                 value={newInsForm.supplier_id}
@@ -1012,10 +1046,10 @@ export default function QualityView({
               variant="secondary"
               onClick={() => setIsNewInsOpen(false)}
             >
-              İptal
+              {t('common.cancel')}
             </Button>
             <Button type="submit" variant="primary" disabled={busy}>
-              {busy ? 'Kaydediliyor...' : 'Muayene Oluştur'}
+              {busy ? t('common.saving') : t('quality.createModal.submitBtn')}
             </Button>
           </div>
         </form>
@@ -1026,12 +1060,16 @@ export default function QualityView({
         isOpen={Boolean(recordModalIns)}
         title={
           recordModalIns
-            ? `Muayene Sonucu · ${recordModalIns.inspection_no}`
+            ? t('quality.recordModal.title', { no: recordModalIns.inspection_no })
             : ''
         }
         subtitle={
           recordModalIns
-            ? `${recordModalIns.item_code} · Parti: ${recordModalIns.lot_qty} ${recordModalIns.item_unit}`
+            ? t('quality.recordModal.subtitle', {
+                code: recordModalIns.item_code,
+                qty: formatNumber(recordModalIns.lot_qty, 0),
+                unit: recordModalIns.item_unit,
+              })
             : ''
         }
         onClose={() => setRecordModalIns(null)}
@@ -1041,7 +1079,7 @@ export default function QualityView({
           <div className="grid grid-cols-3 gap-3">
             <div>
               <label className="mb-1.5 block text-xs font-medium text-zinc-700">
-                İncelenen
+                {t('quality.recordModal.inspectedLabel')}
               </label>
               <input
                 type="number"
@@ -1057,7 +1095,7 @@ export default function QualityView({
             </div>
             <div>
               <label className="mb-1.5 block text-xs font-medium text-zinc-700">
-                Onaylanan
+                {t('quality.recordModal.approvedLabel')}
               </label>
               <input
                 type="number"
@@ -1073,7 +1111,7 @@ export default function QualityView({
             </div>
             <div>
               <label className="mb-1.5 block text-xs font-medium text-zinc-700">
-                Reddedilen (Karantina)
+                {t('quality.recordModal.rejectedLabel')}
               </label>
               <input
                 type="number"
@@ -1092,7 +1130,7 @@ export default function QualityView({
           {Number(recordForm.rejected_qty) > 0 && (
             <div>
               <label className="mb-1.5 block text-xs font-medium text-zinc-700">
-                Hata Kategorisi (NCR için)
+                {t('quality.recordModal.defectCategoryLabel')}
               </label>
               <select
                 value={recordForm.defect_type}
@@ -1101,10 +1139,10 @@ export default function QualityView({
                 }
                 className={INPUT_CLASS}
               >
-                <option value="">Seçiniz...</option>
+                <option value="">{t('quality.recordModal.selectPlaceholder')}</option>
                 {DEFECT_CATEGORIES.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
+                  <option key={c.value} value={c.value}>
+                    {t(c.labelKey)}
                   </option>
                 ))}
               </select>
@@ -1113,7 +1151,7 @@ export default function QualityView({
 
           <div>
             <label className="mb-1.5 block text-xs font-medium text-zinc-700">
-              SPC Numune Ölçümleri (virgülle ayrılmış)
+              {t('quality.recordModal.samplesLabel')}
             </label>
             <input
               type="text"
@@ -1131,10 +1169,10 @@ export default function QualityView({
               variant="secondary"
               onClick={() => setRecordModalIns(null)}
             >
-              İptal
+              {t('common.cancel')}
             </Button>
             <Button type="submit" variant="primary" disabled={busy}>
-              {busy ? 'İşleniyor...' : 'Sonucu Onayla ve Stoğa İşle'}
+              {busy ? t('quality.recordModal.submitting') : t('quality.recordModal.submitBtn')}
             </Button>
           </div>
         </form>
@@ -1143,7 +1181,7 @@ export default function QualityView({
       {/* NCR 5-Why & CAPA Modal */}
       <Modal
         isOpen={Boolean(ncrModal)}
-        title={ncrModal ? `${ncrModal.ncr_no} · 5-Why Kök Neden & CAPA` : ''}
+        title={ncrModal ? t('quality.fiveWhyModal.title', { no: ncrModal.ncr_no }) : ''}
         onClose={() => setNcrModal(null)}
         maxWidth="max-w-lg"
       >
@@ -1151,7 +1189,7 @@ export default function QualityView({
           {[1, 2, 3, 4, 5].map((idx) => (
             <div key={idx}>
               <label className="mb-1 block text-xs font-medium text-zinc-700">
-                {idx}. Neden?
+                {t(`quality.fiveWhyModal.why${idx}Label`)}
               </label>
               <input
                 type="text"
@@ -1159,14 +1197,14 @@ export default function QualityView({
                 onChange={(e) =>
                   setNcrForm({ ...ncrForm, [`why${idx}`]: e.target.value })
                 }
-                placeholder={`Kök neden adımı ${idx}...`}
+                placeholder={t('quality.fiveWhyModal.whyPlaceholder', { idx })}
                 className={INPUT_CLASS}
               />
             </div>
           ))}
           <div>
             <label className="mb-1 block text-xs font-medium text-zinc-700">
-              Düzeltici / Önleyici Faaliyet (CAPA)
+              {t('quality.fiveWhyModal.capaLabel')}
             </label>
             <input
               type="text"
@@ -1174,7 +1212,7 @@ export default function QualityView({
               onChange={(e) =>
                 setNcrForm({ ...ncrForm, capa_action: e.target.value })
               }
-              placeholder="Örn: Kalıp soğutma hattı haftalık bakım planına eklendi"
+              placeholder={t('quality.fiveWhyModal.capaPlaceholder')}
               className={INPUT_CLASS}
             />
           </div>
@@ -1184,10 +1222,10 @@ export default function QualityView({
               variant="secondary"
               onClick={() => setNcrModal(null)}
             >
-              İptal
+              {t('common.cancel')}
             </Button>
             <Button type="submit" variant="primary" disabled={busy}>
-              Kaydet
+              {t('common.save')}
             </Button>
           </div>
         </form>
@@ -1196,10 +1234,14 @@ export default function QualityView({
       {/* NCR Disposition Modal */}
       <Modal
         isOpen={Boolean(dispModal)}
-        title={dispModal ? `${dispModal.ncr_no} · Karantina Kararı` : ''}
+        title={dispModal ? t('quality.dispModal.title', { no: dispModal.ncr_no }) : ''}
         subtitle={
           dispModal
-            ? `${dispModal.item_code} · Etkilenen: ${dispModal.qty_affected} ${dispModal.item_unit}`
+            ? t('quality.dispModal.subtitle', {
+                code: dispModal.item_code,
+                qty: formatNumber(dispModal.qty_affected, 0),
+                unit: dispModal.item_unit,
+              })
             : ''
         }
         onClose={() => setDispModal(null)}
@@ -1208,7 +1250,7 @@ export default function QualityView({
         <form onSubmit={handleApplyDisp} className="space-y-4 p-5">
           <div>
             <label className="mb-1.5 block text-xs font-medium text-zinc-700">
-              Uygulanacak Karar
+              {t('quality.dispModal.decisionLabel')}
             </label>
             <select
               value={dispForm.disposition}
@@ -1217,10 +1259,10 @@ export default function QualityView({
               }
               className={INPUT_CLASS}
             >
-              <option value="SCRAP">Hurdaya Ayır (Karantinadan Düş)</option>
-              <option value="REWORK">Yeniden İşle (Rework İş Emri Aç)</option>
-              <option value="RETURN_TO_SUPPLIER">Tedarikçiye İade Et</option>
-              <option value="USE_AS_IS">Şartlı Kabul (Stoğa Serbest Bırak)</option>
+              <option value="SCRAP">{t('quality.dispModal.optScrap')}</option>
+              <option value="REWORK">{t('quality.dispModal.optRework')}</option>
+              <option value="RETURN_TO_SUPPLIER">{t('quality.dispModal.optReturn')}</option>
+              <option value="USE_AS_IS">{t('quality.dispModal.optUseAsIs')}</option>
             </select>
           </div>
 
@@ -1236,7 +1278,7 @@ export default function QualityView({
                   })
                 }
               />
-              Otomatik ikame satın alma siparişi oluştur
+              {t('quality.dispModal.createReplacementPo')}
             </label>
           )}
 
@@ -1246,10 +1288,10 @@ export default function QualityView({
               variant="secondary"
               onClick={() => setDispModal(null)}
             >
-              İptal
+              {t('common.cancel')}
             </Button>
             <Button type="submit" variant="primary" disabled={busy}>
-              {busy ? 'Uygulanıyor...' : 'Kararı Uygula'}
+              {busy ? t('quality.dispModal.submitting') : t('quality.dispModal.submitBtn')}
             </Button>
           </div>
         </form>

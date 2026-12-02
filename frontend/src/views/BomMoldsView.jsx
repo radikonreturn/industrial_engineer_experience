@@ -2,22 +2,17 @@ import React, { useMemo, useState } from 'react';
 import { CornerDownRight } from 'lucide-react';
 import StatusBadge from '../components/StatusBadge';
 import { Card } from '../components/ui';
+import { useI18n } from '../i18n/I18nProvider';
 
 const CATEGORY_FILTERS = [
-  { id: 'ALL', label: 'Tümü' },
-  { id: 'ASSEMBLY', label: 'Montajlı Setler (2 Seviye)' },
-  { id: 'DIRECT_FG', label: 'Direkt Mamuller' },
-  { id: 'SEMI_FINISHED', label: 'Yarı Mamuller' },
+  { id: 'ALL', labelKey: 'boms.filters.all' },
+  { id: 'ASSEMBLY', labelKey: 'boms.filters.assembly' },
+  { id: 'DIRECT_FG', labelKey: 'boms.filters.directFg' },
+  { id: 'SEMI_FINISHED', labelKey: 'boms.filters.semiFinished' },
 ];
 
-function formatNumber(val, decimals = 3) {
-  return Number(val).toLocaleString('tr-TR', {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: decimals,
-  });
-}
-
 export default function BomMoldsView({ boms }) {
+  const { t, formatNumber } = useI18n();
   const [category, setCategory] = useState('ALL');
 
   const visibleBoms = useMemo(() => {
@@ -49,13 +44,13 @@ export default function BomMoldsView({ boms }) {
                   : 'text-zinc-600 hover:text-zinc-950'
               }`}
             >
-              {opt.label}
+              {t(opt.labelKey)}
             </button>
           ))}
         </div>
 
         <p className="text-xs text-zinc-500">
-          Gösterilen: {visibleBoms.length} ürün · Brüt = Net × (1 + Fire)
+          {t('boms.summaryFormula', { count: visibleBoms.length })}
         </p>
       </div>
 
@@ -81,7 +76,7 @@ export default function BomMoldsView({ boms }) {
                   <StatusBadge value={item.type} />
                   {isAssembly && (
                     <span className="rounded-md border border-blue-200/80 bg-blue-50 px-2 py-0.5 text-[11px] font-medium text-blue-700">
-                      2 Seviyeli Montaj (MNT-01)
+                      {t('boms.twoLevelAssembly')}
                     </span>
                   )}
                   {item.specs?.resin_type && (
@@ -93,13 +88,13 @@ export default function BomMoldsView({ boms }) {
                 </div>
                 <div className="flex items-center gap-4 text-xs text-zinc-500 tabular-nums">
                   <span>
-                    Stok:{' '}
+                    {t('boms.card.stock')}{' '}
                     <strong className="font-medium text-zinc-900">
                       {formatNumber(item.current_stock, 0)} {item.unit}
                     </strong>
                   </span>
                   <span>
-                    Emniyet:{' '}
+                    {t('boms.card.safety')}{' '}
                     <strong className="font-medium text-zinc-900">
                       {formatNumber(item.safety_stock, 0)} {item.unit}
                     </strong>
@@ -111,7 +106,9 @@ export default function BomMoldsView({ boms }) {
                 {/* Mold / Fixture Specs Key-Value Grid */}
                 <div className="p-4 lg:col-span-4">
                   <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-                    {isAssembly ? 'Montaj Fikstürü' : 'Enjeksiyon Kalıbı'}
+                    {isAssembly
+                      ? t('boms.mold.assemblyFixture')
+                      : t('boms.mold.injectionMold')}
                   </p>
 
                   {mold ? (
@@ -125,42 +122,44 @@ export default function BomMoldsView({ boms }) {
 
                       <dl className="divide-y divide-zinc-100 border-t border-zinc-100 text-xs">
                         <div className="flex items-center justify-between py-1.5">
-                          <dt className="text-zinc-500">Göz / İstasyon</dt>
+                          <dt className="text-zinc-500">{t('boms.mold.cavityStation')}</dt>
                           <dd className="font-medium text-zinc-950 tabular-nums">
                             {mold.cavity_count}
                           </dd>
                         </div>
                         <div className="flex items-center justify-between py-1.5">
-                          <dt className="text-zinc-500">Çevrim Süresi</dt>
+                          <dt className="text-zinc-500">{t('boms.mold.cycleTime')}</dt>
                           <dd className="font-medium text-zinc-950 tabular-nums">
-                            {mold.cycle_time_sec} sn
+                            {mold.cycle_time_sec} {t('boms.units.sec')}
                           </dd>
                         </div>
                         <div className="flex items-center justify-between py-1.5">
-                          <dt className="text-zinc-500">Setup Süresi</dt>
+                          <dt className="text-zinc-500">{t('boms.mold.setupTime')}</dt>
                           <dd className="font-medium text-zinc-950 tabular-nums">
-                            {mold.setup_time_min} dk
+                            {mold.setup_time_min} {t('common.unitMin')}
                           </dd>
                         </div>
                         <div className="flex items-center justify-between py-1.5">
                           <dt className="text-zinc-500">
-                            {isAssembly ? 'Uygun Hat' : 'Min. Pres Tonajı'}
+                            {isAssembly
+                              ? t('boms.mold.compatibleLine')
+                              : t('boms.mold.requiredTonnage')}
                           </dt>
                           <dd className="font-mono font-semibold text-zinc-950 tabular-nums">
                             {isAssembly ? 'MNT-01' : `${mold.required_tonnage} T`}
                           </dd>
                         </div>
                         <div className="flex items-center justify-between py-1.5">
-                          <dt className="text-zinc-500">Teorik Hız</dt>
+                          <dt className="text-zinc-500">{t('boms.mold.theoreticalRate')}</dt>
                           <dd className="font-mono font-medium text-zinc-900 tabular-nums">
-                            {formatNumber(hourlyRate, 0)} adet/saat
+                            {formatNumber(hourlyRate, 0)} {t('boms.units.pcsPerHour')}
                           </dd>
                         </div>
                       </dl>
                     </div>
                   ) : (
                     <p className="mt-2 text-xs text-zinc-500">
-                      Kalıp tanımı bulunamadı.
+                      {t('boms.mold.notFound')}
                     </p>
                   )}
                 </div>
@@ -169,19 +168,19 @@ export default function BomMoldsView({ boms }) {
                 <div className="lg:col-span-8">
                   <div className="border-b border-zinc-200 bg-zinc-50/50 px-4 py-2">
                     <p className="text-[11px] font-medium uppercase tracking-wider text-zinc-500">
-                      Ürün Ağacı (1 Adet İçin)
+                      {t('boms.table.heading')}
                     </p>
                   </div>
                   <div className="overflow-x-auto">
                     <table className="w-full text-left text-sm">
                       <thead className="border-b border-zinc-200 bg-zinc-50/80 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
                         <tr>
-                          <th className="px-4 py-2">Bileşen</th>
-                          <th className="px-4 py-2">Tür</th>
-                          <th className="px-4 py-2 text-right">Net Miktar</th>
-                          <th className="px-4 py-2 text-right">Fire</th>
-                          <th className="px-4 py-2 text-right">Brüt</th>
-                          <th className="px-4 py-2 text-right">Depo Stoğu</th>
+                          <th className="px-4 py-2">{t('boms.table.colComponent')}</th>
+                          <th className="px-4 py-2">{t('boms.table.colType')}</th>
+                          <th className="px-4 py-2 text-right">{t('boms.table.colNetQty')}</th>
+                          <th className="px-4 py-2 text-right">{t('boms.table.colScrap')}</th>
+                          <th className="px-4 py-2 text-right">{t('boms.table.colGrossQty')}</th>
+                          <th className="px-4 py-2 text-right">{t('boms.table.colWarehouseStock')}</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-zinc-100">
@@ -210,7 +209,9 @@ export default function BomMoldsView({ boms }) {
                                   {comp.component_unit}
                                 </td>
                                 <td className="px-4 py-2 text-right font-mono text-xs text-zinc-600 tabular-nums">
-                                  %{formatNumber(comp.scrap_rate * 100, 1)}
+                                  {t('boms.pctValue', {
+                                    value: formatNumber(comp.scrap_rate * 100, 1),
+                                  })}
                                 </td>
                                 <td className="px-4 py-2 text-right font-mono text-xs font-medium text-zinc-950 tabular-nums">
                                   {formatNumber(comp.gross_quantity_per_unit, 5)}{' '}
@@ -256,7 +257,7 @@ export default function BomMoldsView({ boms }) {
                                     </td>
                                     <td className="px-4 py-1.5">
                                       <span className="text-[11px] text-zinc-400">
-                                        Seviye 2
+                                        {t('boms.table.level2')}
                                       </span>
                                     </td>
                                     <td className="px-4 py-1.5 text-right font-mono text-zinc-600 tabular-nums">
@@ -264,7 +265,9 @@ export default function BomMoldsView({ boms }) {
                                       {sub.component_unit}
                                     </td>
                                     <td className="px-4 py-1.5 text-right font-mono text-zinc-500 tabular-nums">
-                                      %{formatNumber(sub.scrap_rate * 100, 1)}
+                                      {t('boms.pctValue', {
+                                        value: formatNumber(sub.scrap_rate * 100, 1),
+                                      })}
                                     </td>
                                     <td className="px-4 py-1.5 text-right font-mono text-zinc-700 tabular-nums">
                                       {formatNumber(sub.gross_quantity_per_unit, 5)}{' '}

@@ -10,24 +10,30 @@ export const DEFAULT_INDUSTRY_ID = 'plastic';
 export const INDUSTRIES = [
   {
     id: 'plastic',
-    name: 'Plastic',
+    nameKey: 'entry.industries.plastic.name',
     route: '/factory/plastic',
     backendSectorKey: 'plastic_injection',
     visualType: 'plastic',
-    shortDescription:
-      'Injection molding presses, multi-level BOM, mold tonnage constraints, resin purging, and assembly planning.',
-    specs: ['10 Machines', '10-Day Horizon', 'QM & PM Integrated'],
+    descriptionKey: 'entry.industries.plastic.description',
+    specKeys: [
+      'entry.industries.plastic.spec1',
+      'entry.industries.plastic.spec2',
+      'entry.industries.plastic.spec3',
+    ],
     engineMode: 'plastic_erp',
   },
   {
     id: 'textile',
-    name: 'Textile',
+    nameKey: 'entry.industries.textile.name',
     route: '/factory/textile',
     backendSectorKey: 'textile',
     visualType: 'textile',
-    shortDescription:
-      'Weaving, dyeing, cutting, and garment line planning with shade-lot tracking and fabric quality control.',
-    specs: ['5 Production Stages', 'Loom & Dyeing Units', 'ERP Core Connected'],
+    descriptionKey: 'entry.industries.textile.description',
+    specKeys: [
+      'entry.industries.textile.spec1',
+      'entry.industries.textile.spec2',
+      'entry.industries.textile.spec3',
+    ],
     engineMode: 'textile_workspace',
   },
 ];

@@ -1,16 +1,19 @@
 import React from 'react';
 import { Button, Modal } from './ui';
+import { useI18n } from '../i18n/I18nProvider';
 
 export default function ConfirmModal({
   isOpen,
   title,
   message,
-  confirmLabel = 'Onayla',
-  cancelLabel = 'Vazgeç',
+  confirmLabel,
+  cancelLabel,
   isLoading = false,
   onConfirm,
   onCancel,
 }) {
+  const { t } = useI18n();
+
   return (
     <Modal isOpen={isOpen} title={title} onClose={onCancel} maxWidth="max-w-md">
       <div className="px-5 py-4 text-sm leading-relaxed text-zinc-600">
@@ -24,7 +27,7 @@ export default function ConfirmModal({
           onClick={onCancel}
           disabled={isLoading}
         >
-          {cancelLabel}
+          {cancelLabel || t('modals.confirm.defaultCancel')}
         </Button>
         <Button
           type="button"
@@ -32,7 +35,9 @@ export default function ConfirmModal({
           onClick={onConfirm}
           disabled={isLoading}
         >
-          {isLoading ? 'Sıfırlanıyor...' : confirmLabel}
+          {isLoading
+            ? t('modals.confirm.resetting')
+            : confirmLabel || t('modals.confirm.defaultConfirm')}
         </Button>
       </div>
     </Modal>

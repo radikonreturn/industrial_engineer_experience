@@ -12,17 +12,18 @@ import {
   ArrowLeftRight,
   User,
 } from 'lucide-react';
+import { useI18n } from '../i18n/I18nProvider';
 
 export const NAV_ITEMS = [
-  { id: 'dashboard', label: 'Vaka Özeti', icon: LayoutDashboard },
-  { id: 'inventory', label: 'Stok & Depo', icon: Package },
-  { id: 'boms', label: 'Ürün Ağacı & Kalıplar', icon: GitBranch },
-  { id: 'production', label: 'Üretim & İş Emirleri', icon: Factory },
-  { id: 'purchasing', label: 'Satın Alma', icon: ShoppingCart },
-  { id: 'quality', label: 'Kalite Yönetimi', icon: ShieldCheck },
-  { id: 'maintenance', label: 'Bakım Yönetimi', icon: Wrench },
-  { id: 'excel', label: 'Excel Planlama', icon: FileSpreadsheet },
-  { id: 'scorecard', label: 'Fabrika Karnesi', icon: BarChart3 },
+  { id: 'dashboard', labelKey: 'layout.nav.dashboard', icon: LayoutDashboard },
+  { id: 'inventory', labelKey: 'layout.nav.inventory', icon: Package },
+  { id: 'boms', labelKey: 'layout.nav.boms', icon: GitBranch },
+  { id: 'production', labelKey: 'layout.nav.production', icon: Factory },
+  { id: 'purchasing', labelKey: 'layout.nav.purchasing', icon: ShoppingCart },
+  { id: 'quality', labelKey: 'layout.nav.quality', icon: ShieldCheck },
+  { id: 'maintenance', labelKey: 'layout.nav.maintenance', icon: Wrench },
+  { id: 'excel', labelKey: 'layout.nav.excel', icon: FileSpreadsheet },
+  { id: 'scorecard', labelKey: 'layout.nav.scorecard', icon: BarChart3 },
 ];
 
 export default function Sidebar({
@@ -33,22 +34,24 @@ export default function Sidebar({
   username,
   onReturnToEntry,
 }) {
+  const { t } = useI18n();
+
   return (
     <aside className="fixed inset-y-0 left-0 z-30 flex w-60 flex-col border-r border-zinc-200 bg-white">
       {/* Text-only brand header */}
       <div className="flex h-14 flex-col justify-center border-b border-zinc-200 px-5">
         <span className="text-sm font-semibold tracking-tight text-zinc-950">
-          Sanal Fabrika
+          {t('layout.sidebar.brandName')}
         </span>
         <span className="text-[11px] font-medium text-zinc-500">
-          Mini-ERP v1.0
+          {t('layout.sidebar.brandSub')}
         </span>
       </div>
 
       {/* Navigation */}
       <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-3">
         <p className="mb-1.5 px-2.5 text-[11px] font-medium uppercase tracking-wider text-zinc-400">
-          Modüller
+          {t('layout.sidebar.modules')}
         </p>
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
@@ -70,7 +73,7 @@ export default function Sidebar({
                   isActive ? 'text-zinc-950' : 'text-zinc-400'
                 }`}
               />
-              <span className="truncate">{item.label}</span>
+              <span className="truncate">{t(item.labelKey)}</span>
             </button>
           );
         })}
@@ -93,22 +96,22 @@ export default function Sidebar({
               <button
                 type="button"
                 onClick={onReturnToEntry}
-                title="Return to industry selection"
+                title={t('layout.sidebar.returnToEntryTitle')}
                 className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-zinc-600 transition-colors hover:bg-zinc-200/70 hover:text-zinc-950"
               >
                 <ArrowLeftRight strokeWidth={1.75} className="h-3 w-3" />
-                <span>Switch</span>
+                <span>{t('layout.sidebar.switchIndustry')}</span>
               </button>
             )}
           </div>
         )}
         <p className="truncate text-[11px] font-medium text-zinc-700">
-          {sectorName || 'Plastik Enjeksiyon'}
+          {sectorName || t('layout.sidebar.defaultSector')}
         </p>
         <p className="mt-0.5 font-mono text-[11px] text-zinc-400 tabular-nums">
           {maxDays === 10
-            ? '2 Vardiya · 160s (10 Gün)'
-            : '3 Vardiya · 120s (5 Gün)'}
+            ? t('layout.sidebar.horizonTenDays')
+            : t('layout.sidebar.horizonFiveDays')}
         </p>
       </div>
     </aside>

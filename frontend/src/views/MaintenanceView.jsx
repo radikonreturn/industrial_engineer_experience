@@ -2,27 +2,14 @@ import React, { useMemo, useState } from 'react';
 import { Plus, Play, Check, CalendarClock, Zap } from 'lucide-react';
 import StatusBadge from '../components/StatusBadge';
 import { Button, Card, INPUT_CLASS, Modal, SectionHeader } from '../components/ui';
+import { useI18n } from '../i18n/I18nProvider';
 
 const SUBTABS = [
-  { id: 'overview', label: 'Genel Bakış & Ekipman' },
-  { id: 'orders', label: 'Bakım İş Emirleri' },
-  { id: 'schedules', label: 'Periyodik Bakım Planları' },
-  { id: 'events', label: 'Bakım Olayları' },
+  { id: 'overview', labelKey: 'maintenance.subtabs.overview' },
+  { id: 'orders', labelKey: 'maintenance.subtabs.orders' },
+  { id: 'schedules', labelKey: 'maintenance.subtabs.schedules' },
+  { id: 'events', labelKey: 'maintenance.subtabs.events' },
 ];
-
-function formatNumber(val, decimals = 1) {
-  return Number(val || 0).toLocaleString('tr-TR', {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: decimals,
-  });
-}
-
-function formatCurrency(val) {
-  return `₺${Number(val || 0).toLocaleString('tr-TR', {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  })}`;
-}
 
 export default function MaintenanceView({
   maintenanceDashboard,
@@ -38,6 +25,9 @@ export default function MaintenanceView({
   onTriggerSchedule,
   onTriggerEvent,
 }) {
+  const { t, formatNumber } = useI18n();
+  const formatCurrency = (val) => `₺${formatNumber(val ?? 0, 0)}`;
+
   const [subTab, setSubTab] = useState('overview');
   const [isNewModalOpen, setIsNewModalOpen] = useState(false);
   const [busyId, setBusyId] = useState(null);
@@ -50,7 +40,7 @@ export default function MaintenanceView({
     labor_hours: '6',
     spare_part_id: '',
     spare_part_qty: '1',
-    assigned_technician: 'Bakım Ekibi #1',
+    assigned_technician: t('maintenance.defaults.technician'),
     start_immediately: true,
   });
 
@@ -75,7 +65,7 @@ export default function MaintenanceView({
       labor_hours: '6',
       spare_part_id: spareParts[0] ? String(spareParts[0].id) : '',
       spare_part_qty: '1',
-      assigned_technician: 'Bakım Ekibi #1',
+      assigned_technician: t('maintenance.defaults.technician'),
       start_immediately: true,
     });
     setIsNewModalOpen(true);
@@ -95,13 +85,17 @@ export default function MaintenanceView({
         maintenance_type: form.maintenance_type,
         priority: form.priority,
         description:
-          form.description.trim() || `${form.maintenance_type} bakım iş emri`,
+          form.description.trim() ||
+          t('maintenance.defaults.orderDescription', {
+            type: t(`status.${form.maintenance_type}`),
+          }),
         planned_start_day: curDay,
         planned_end_day: curDay,
         downtime_hours: Number(form.downtime_hours) || 4,
         labor_hours: Number(form.labor_hours) || 4,
         spare_parts,
-        assigned_technician: form.assigned_technician || 'Bakım Ekibi #1',
+        assigned_technician:
+          form.assigned_technician || t('maintenance.defaults.technician'),
         start_immediately: form.start_immediately,
       });
       if (ok) setIsNewModalOpen(false);
@@ -115,25 +109,25 @@ export default function MaintenanceView({
       {/* Sub-navigation bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="inline-flex flex-wrap rounded-md bg-zinc-100 p-0.5">
-          {SUBTABS.map((t) => (
+          {SUBTABS.map((tab) => (
             <button
-              key={t.id}
+              key={tab.id}
               type="button"
-              onClick={() => setSubTab(t.id)}
+              onClick={() => setSubTab(tab.id)}
               className={`rounded-[5px] px-3 py-1.5 text-xs font-medium transition-colors ${
-                subTab === t.id
+                subTab === tab.id
                   ? 'bg-white text-zinc-950 shadow-2xs'
                   : 'text-zinc-600 hover:text-zinc-950'
               }`}
             >
-              {t.label}
+              {t(tab.labelKey)}
             </button>
           ))}
         </div>
 
         <Button type="button" variant="primary" onClick={openNewModal}>
           <Plus strokeWidth={1.75} className="h-4 w-4" />
-          Yeni Bakım / Arıza Emri
+          {t('maintenance.newOrderBtn')}
         </Button>
       </div>
 
@@ -141,16 +135,24 @@ export default function MaintenanceView({
       {kpis && (
         <div className="grid grid-cols-2 divide-y divide-zinc-200 rounded-lg border border-zinc-200 bg-white lg:grid-cols-5 lg:divide-x lg:divide-y-0">
           <div className="px-4 py-3.5">
-            <p className="text-xs font-medium text-zinc-500">Filo Kullanılabilirliği</p>
+            <p className="text-xs font-medium text-zinc-500">
+              {t('maintenance.kpi.fleetAvailability')}
+            </p>
             <p className="mt-1 font-mono text-2xl font-semibold text-zinc-950 tabular-nums">
-              %{formatNumber(kpis.fleet_availability_pct, 1)}
+              {t('maintenance.kpi.pctFormat', {
+                value: formatNumber(kpis.fleet_availability_pct ?? 0, 1),
+              })}
             </p>
             <p className="mt-0.5 text-[11px] text-zinc-500 tabular-nums">
-              Toplam duruş: {formatNumber(kpis.total_downtime_hours, 1)} saat
+              {t('maintenance.kpi.totalDowntime', {
+                hours: formatNumber(kpis.total_downtime_hours ?? 0, 1),
+              })}
             </p>
           </div>
           <div className="px-4 py-3.5">
-            <p className="text-xs font-medium text-zinc-500">Aktif Arıza / Açık Emir</p>
+            <p className="text-xs font-medium text-zinc-500">
+              {t('maintenance.kpi.activeBreakdowns')}
+            </p>
             <p
               className={`mt-1 font-mono text-2xl font-semibold tabular-nums ${
                 kpis.active_breakdowns_count > 0 ? 'text-red-700' : 'text-zinc-950'
@@ -162,34 +164,49 @@ export default function MaintenanceView({
               </span>
             </p>
             <p className="mt-0.5 text-[11px] text-zinc-500">
-              Yaklaşan PM: {kpis.upcoming_preventive_count}
+              {t('maintenance.kpi.upcomingPm', {
+                count: kpis.upcoming_preventive_count,
+              })}
             </p>
           </div>
           <div className="px-4 py-3.5">
-            <p className="text-xs font-medium text-zinc-500">MTBF / MTTR</p>
+            <p className="text-xs font-medium text-zinc-500">
+              {t('maintenance.kpi.mtbfMttr')}
+            </p>
             <p className="mt-1 font-mono text-2xl font-semibold text-zinc-950 tabular-nums">
-              {formatNumber(kpis.mttr_hours, 1)}s
+              {formatNumber(kpis.mttr_hours ?? 0, 1)}
+              {t('common.unitHoursShort')}
             </p>
             <p className="mt-0.5 font-mono text-[11px] text-zinc-500 tabular-nums">
-              MTBF: {formatNumber(kpis.mtbf_hours, 0)} saat
+              {t('maintenance.kpi.mtbfHours', {
+                hours: formatNumber(kpis.mtbf_hours ?? 0, 0),
+              })}
             </p>
           </div>
           <div className="px-4 py-3.5">
-            <p className="text-xs font-medium text-zinc-500">Planlı Bakım Oranı</p>
+            <p className="text-xs font-medium text-zinc-500">
+              {t('maintenance.kpi.plannedMaintenanceRate')}
+            </p>
             <p className="mt-1 font-mono text-2xl font-semibold text-zinc-950 tabular-nums">
-              %{formatNumber(kpis.planned_maintenance_pct, 1)}
+              {t('maintenance.kpi.pctFormat', {
+                value: formatNumber(kpis.planned_maintenance_pct ?? 0, 1),
+              })}
             </p>
             <p className="mt-0.5 text-[11px] text-zinc-500 tabular-nums">
-              Arıza sıklığı: {kpis.breakdown_frequency} adet
+              {t('maintenance.kpi.breakdownFrequency', {
+                count: kpis.breakdown_frequency,
+              })}
             </p>
           </div>
           <div className="px-4 py-3.5">
-            <p className="text-xs font-medium text-zinc-500">Toplam Bakım Maliyeti</p>
+            <p className="text-xs font-medium text-zinc-500">
+              {t('maintenance.kpi.totalMaintenanceCost')}
+            </p>
             <p className="mt-1 font-mono text-2xl font-semibold text-zinc-950 tabular-nums">
               {formatCurrency(kpis.total_maintenance_cost)}
             </p>
             <p className="mt-0.5 text-[11px] text-zinc-500">
-              İşçilik + yedek parça
+              {t('maintenance.kpi.costBreakdown')}
             </p>
           </div>
         </div>
@@ -199,21 +216,21 @@ export default function MaintenanceView({
       {subTab === 'overview' && (
         <Card>
           <SectionHeader
-            title="Ekipman ve Makine Parkı Sağlığı"
-            subtitle="Mevcut üretim makineleri tekil ekipman kayıtları olarak bakım geçmişi ve kullanılabilirlik ile izlenir."
+            title={t('maintenance.equipment.title')}
+            subtitle={t('maintenance.equipment.subtitle')}
           />
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-zinc-200 bg-zinc-50/80 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
                 <tr>
-                  <th className="px-4 py-2.5">Ekipman</th>
-                  <th className="px-4 py-2.5">Üretici / Model</th>
-                  <th className="px-4 py-2.5 text-center">Kritiklik</th>
-                  <th className="px-4 py-2.5 text-center">Durum</th>
-                  <th className="px-4 py-2.5 text-right">Kapasite</th>
-                  <th className="px-4 py-2.5 text-right">Kullanılabilirlik</th>
-                  <th className="px-4 py-2.5 text-right">Arıza / Duruş</th>
-                  <th className="px-4 py-2.5 text-right">Bakım Maliyeti</th>
+                  <th className="px-4 py-2.5">{t('maintenance.equipment.columns.equipment')}</th>
+                  <th className="px-4 py-2.5">{t('maintenance.equipment.columns.manufacturerModel')}</th>
+                  <th className="px-4 py-2.5 text-center">{t('maintenance.equipment.columns.criticality')}</th>
+                  <th className="px-4 py-2.5 text-center">{t('common.status')}</th>
+                  <th className="px-4 py-2.5 text-right">{t('maintenance.equipment.columns.capacity')}</th>
+                  <th className="px-4 py-2.5 text-right">{t('maintenance.equipment.columns.availability')}</th>
+                  <th className="px-4 py-2.5 text-right">{t('maintenance.equipment.columns.breakdownsDowntime')}</th>
+                  <th className="px-4 py-2.5 text-right">{t('maintenance.equipment.columns.maintenanceCost')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100">
@@ -238,16 +255,21 @@ export default function MaintenanceView({
                       <StatusBadge value={eq.status} />
                     </td>
                     <td className="px-4 py-2.5 text-right font-mono tabular-nums">
-                      {formatNumber(eq.effective_capacity_hours, 0)}s /{' '}
+                      {formatNumber(eq.effective_capacity_hours ?? 0, 0)}
+                      {t('common.unitHoursShort')} /{' '}
                       <span className="text-zinc-400">
-                        {formatNumber(eq.base_capacity_hours, 0)}s
+                        {formatNumber(eq.base_capacity_hours ?? 0, 0)}
+                        {t('common.unitHoursShort')}
                       </span>
                     </td>
                     <td className="px-4 py-2.5 text-right font-mono font-medium tabular-nums">
-                      %{formatNumber(eq.availability_pct, 1)}
+                      {t('maintenance.kpi.pctFormat', {
+                        value: formatNumber(eq.availability_pct ?? 0, 1),
+                      })}
                     </td>
                     <td className="px-4 py-2.5 text-right font-mono tabular-nums">
-                      {eq.breakdown_count} / {formatNumber(eq.total_downtime_hours, 1)}s
+                      {eq.breakdown_count} / {formatNumber(eq.total_downtime_hours ?? 0, 1)}
+                      {t('common.unitHoursShort')}
                     </td>
                     <td className="px-4 py-2.5 text-right font-mono text-zinc-900 tabular-nums">
                       {formatCurrency(eq.total_maintenance_cost)}
@@ -264,21 +286,21 @@ export default function MaintenanceView({
       {subTab === 'orders' && (
         <Card>
           <SectionHeader
-            title="Bakım İş Emirleri"
-            subtitle="Bakım tamamlandığında yedek parçalar stoktan düşülür, maliyet hesaplanır ve makine tekrar kullanıma açılır."
+            title={t('maintenance.orders.title')}
+            subtitle={t('maintenance.orders.subtitle')}
           />
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-zinc-200 bg-zinc-50/80 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
                 <tr>
-                  <th className="px-4 py-2.5">Emir No</th>
-                  <th className="px-4 py-2.5">Makine</th>
-                  <th className="px-4 py-2.5">Tür / Öncelik</th>
-                  <th className="px-4 py-2.5">Açıklama &amp; Teknisyen</th>
-                  <th className="px-4 py-2.5 text-right">Duruş / İşçilik</th>
-                  <th className="px-4 py-2.5 text-right">Maliyet</th>
-                  <th className="px-4 py-2.5 text-center">Durum</th>
-                  <th className="px-4 py-2.5 text-right">İşlem</th>
+                  <th className="px-4 py-2.5">{t('maintenance.orders.columns.orderNo')}</th>
+                  <th className="px-4 py-2.5">{t('maintenance.orders.columns.machine')}</th>
+                  <th className="px-4 py-2.5">{t('maintenance.orders.columns.typePriority')}</th>
+                  <th className="px-4 py-2.5">{t('maintenance.orders.columns.descriptionTech')}</th>
+                  <th className="px-4 py-2.5 text-right">{t('maintenance.orders.columns.downtimeLabor')}</th>
+                  <th className="px-4 py-2.5 text-right">{t('maintenance.orders.columns.cost')}</th>
+                  <th className="px-4 py-2.5 text-center">{t('common.status')}</th>
+                  <th className="px-4 py-2.5 text-right">{t('common.actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100">
@@ -301,14 +323,16 @@ export default function MaintenanceView({
                       <p className="text-[11px] text-zinc-400">
                         {mwo.assigned_technician}
                         {mwo.spare_parts_json?.length > 0 &&
-                          ` · Parça: ${mwo.spare_parts_json
+                          ` · ${t('maintenance.orders.partLabel')}: ${mwo.spare_parts_json
                             .map((sp) => `${sp.item_code}×${sp.qty}`)
                             .join(', ')}`}
                       </p>
                     </td>
                     <td className="px-4 py-2.5 text-right font-mono tabular-nums">
-                      {formatNumber(mwo.downtime_hours, 1)}s /{' '}
-                      {formatNumber(mwo.labor_hours, 1)}s
+                      {formatNumber(mwo.downtime_hours ?? 0, 1)}
+                      {t('common.unitHoursShort')} /{' '}
+                      {formatNumber(mwo.labor_hours ?? 0, 1)}
+                      {t('common.unitHoursShort')}
                     </td>
                     <td className="px-4 py-2.5 text-right font-mono font-medium tabular-nums">
                       {formatCurrency(mwo.maintenance_cost)}
@@ -326,7 +350,7 @@ export default function MaintenanceView({
                             onClick={() => onStartMaintenanceOrder(mwo.id)}
                           >
                             <Play strokeWidth={1.75} className="h-3.5 w-3.5" />
-                            Başlat
+                            {t('maintenance.orders.startBtn')}
                           </Button>
                         )}
                         {mwo.status !== 'COMPLETED' && mwo.status !== 'CANCELLED' ? (
@@ -337,10 +361,12 @@ export default function MaintenanceView({
                             onClick={() => onCompleteMaintenanceOrder(mwo.id)}
                           >
                             <Check strokeWidth={1.75} className="h-3.5 w-3.5" />
-                            Tamamla
+                            {t('maintenance.orders.completeBtn')}
                           </Button>
                         ) : (
-                          <span className="text-emerald-700">Tamamlandı</span>
+                          <span className="text-emerald-700">
+                            {t('status.COMPLETED')}
+                          </span>
                         )}
                       </div>
                     </td>
@@ -356,21 +382,21 @@ export default function MaintenanceView({
       {subTab === 'schedules' && (
         <Card>
           <SectionHeader
-            title="Periyodik Bakım Takvimi (PM)"
-            subtitle="Periyodik bakım uygulandığında makinenin planlı kapasitesinden bakım süresi otomatik düşülür."
+            title={t('maintenance.schedules.title')}
+            subtitle={t('maintenance.schedules.subtitle')}
           />
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-zinc-200 bg-zinc-50/80 text-[11px] font-medium uppercase tracking-wider text-zinc-500">
                 <tr>
-                  <th className="px-4 py-2.5">Kod</th>
-                  <th className="px-4 py-2.5">Makine</th>
-                  <th className="px-4 py-2.5">Görev</th>
-                  <th className="px-4 py-2.5 text-center">Vade Günü</th>
-                  <th className="px-4 py-2.5 text-right">Süre</th>
-                  <th className="px-4 py-2.5">Yedek Parça</th>
-                  <th className="px-4 py-2.5 text-right">Tahmini Maliyet</th>
-                  <th className="px-4 py-2.5 text-right">İşlem</th>
+                  <th className="px-4 py-2.5">{t('maintenance.schedules.columns.code')}</th>
+                  <th className="px-4 py-2.5">{t('maintenance.schedules.columns.machine')}</th>
+                  <th className="px-4 py-2.5">{t('maintenance.schedules.columns.task')}</th>
+                  <th className="px-4 py-2.5 text-center">{t('maintenance.schedules.columns.nextDueDay')}</th>
+                  <th className="px-4 py-2.5 text-right">{t('maintenance.schedules.columns.duration')}</th>
+                  <th className="px-4 py-2.5">{t('maintenance.schedules.columns.sparePart')}</th>
+                  <th className="px-4 py-2.5 text-right">{t('maintenance.schedules.columns.estimatedCost')}</th>
+                  <th className="px-4 py-2.5 text-right">{t('common.actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-zinc-100">
@@ -387,7 +413,7 @@ export default function MaintenanceView({
                       <td className="px-4 py-2.5 text-zinc-700">
                         {sch.task_name}
                         <span className="ml-1.5 text-[11px] text-zinc-400">
-                          (Her {sch.interval_days} gün)
+                          ({t('maintenance.schedules.everyDays', { days: sch.interval_days })})
                         </span>
                       </td>
                       <td className="px-4 py-2.5 text-center font-mono tabular-nums">
@@ -396,11 +422,12 @@ export default function MaintenanceView({
                             isDue ? 'font-semibold text-red-700' : 'text-zinc-700'
                           }
                         >
-                          Gün {sch.next_due_day}
+                          {t('common.unitDayCap')} {sch.next_due_day}
                         </span>
                       </td>
                       <td className="px-4 py-2.5 text-right font-mono tabular-nums">
-                        {formatNumber(sch.estimated_duration_hours, 1)} saat
+                        {formatNumber(sch.estimated_duration_hours ?? 0, 1)}{' '}
+                        {t('common.unitHours')}
                       </td>
                       <td className="px-4 py-2.5 font-mono text-zinc-600">
                         {sch.spare_part_code
@@ -418,7 +445,7 @@ export default function MaintenanceView({
                           onClick={() => onTriggerSchedule(sch.id)}
                         >
                           <CalendarClock strokeWidth={1.75} className="h-3.5 w-3.5" />
-                          Bakımı Başlat
+                          {t('maintenance.schedules.startPmBtn')}
                         </Button>
                       </td>
                     </tr>
@@ -441,7 +468,9 @@ export default function MaintenanceView({
                     {ev.code}
                   </span>
                   <span className="font-mono text-[11px] text-zinc-500">
-                    Önerilen: Gün {ev.recommended_day}
+                    {t('maintenance.events.recommendedDay', {
+                      day: ev.recommended_day,
+                    })}
                   </span>
                 </div>
                 <h3 className="mt-1.5 text-sm font-semibold text-zinc-950">
@@ -459,7 +488,7 @@ export default function MaintenanceView({
                   onClick={() => onTriggerEvent(ev.code)}
                 >
                   <Zap strokeWidth={1.75} className="h-3.5 w-3.5" />
-                  Bakım Olayını Tetikle
+                  {t('maintenance.events.triggerBtn')}
                 </Button>
               </div>
             </Card>
@@ -470,8 +499,8 @@ export default function MaintenanceView({
       {/* Create Maintenance Work Order Modal */}
       <Modal
         isOpen={isNewModalOpen}
-        title="Yeni Bakım / Arıza İş Emri"
-        subtitle="Arıza emri makineyi ARIZALI durumuna alır ve kapasitesinden düşer."
+        title={t('maintenance.modal.title')}
+        subtitle={t('maintenance.modal.subtitle')}
         onClose={() => setIsNewModalOpen(false)}
         maxWidth="max-w-lg"
       >
@@ -479,7 +508,7 @@ export default function MaintenanceView({
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="mb-1.5 block text-xs font-medium text-zinc-700">
-                Makine
+                {t('maintenance.modal.machine')}
               </label>
               <select
                 value={form.machine_id}
@@ -496,7 +525,7 @@ export default function MaintenanceView({
             </div>
             <div>
               <label className="mb-1.5 block text-xs font-medium text-zinc-700">
-                Bakım Türü
+                {t('maintenance.modal.maintenanceType')}
               </label>
               <select
                 value={form.maintenance_type}
@@ -505,9 +534,15 @@ export default function MaintenanceView({
                 }
                 className={INPUT_CLASS}
               >
-                <option value="BREAKDOWN">Arıza Bakımı (Breakdown)</option>
-                <option value="PREVENTIVE">Periyodik Bakım (Preventive)</option>
-                <option value="CORRECTIVE">Düzeltici Bakım (Corrective)</option>
+                <option value="BREAKDOWN">
+                  {t('maintenance.modal.types.BREAKDOWN')}
+                </option>
+                <option value="PREVENTIVE">
+                  {t('maintenance.modal.types.PREVENTIVE')}
+                </option>
+                <option value="CORRECTIVE">
+                  {t('maintenance.modal.types.CORRECTIVE')}
+                </option>
               </select>
             </div>
           </div>
@@ -515,22 +550,22 @@ export default function MaintenanceView({
           <div className="grid grid-cols-3 gap-3">
             <div>
               <label className="mb-1.5 block text-xs font-medium text-zinc-700">
-                Öncelik
+                {t('maintenance.modal.priority')}
               </label>
               <select
                 value={form.priority}
                 onChange={(e) => setForm({ ...form, priority: e.target.value })}
                 className={INPUT_CLASS}
               >
-                <option value="CRITICAL">Kritik</option>
-                <option value="HIGH">Yüksek</option>
-                <option value="MEDIUM">Orta</option>
-                <option value="LOW">Düşük</option>
+                <option value="CRITICAL">{t('status.CRITICAL')}</option>
+                <option value="HIGH">{t('status.HIGH')}</option>
+                <option value="MEDIUM">{t('status.MEDIUM')}</option>
+                <option value="LOW">{t('status.LOW')}</option>
               </select>
             </div>
             <div>
               <label className="mb-1.5 block text-xs font-medium text-zinc-700">
-                Duruş (Saat)
+                {t('maintenance.modal.downtimeHours')}
               </label>
               <input
                 type="number"
@@ -545,7 +580,7 @@ export default function MaintenanceView({
             </div>
             <div>
               <label className="mb-1.5 block text-xs font-medium text-zinc-700">
-                İşçilik (Saat)
+                {t('maintenance.modal.laborHours')}
               </label>
               <input
                 type="number"
@@ -563,7 +598,7 @@ export default function MaintenanceView({
           <div className="grid grid-cols-3 gap-3">
             <div className="col-span-2">
               <label className="mb-1.5 block text-xs font-medium text-zinc-700">
-                Yedek Parça (Opsiyonel)
+                {t('maintenance.modal.sparePartOptional')}
               </label>
               <select
                 value={form.spare_part_id}
@@ -572,17 +607,21 @@ export default function MaintenanceView({
                 }
                 className={INPUT_CLASS}
               >
-                <option value="">Yedek parça kullanılmayacak</option>
+                <option value="">{t('maintenance.modal.noSparePart')}</option>
                 {spareParts.map((sp) => (
                   <option key={sp.id} value={sp.id}>
-                    {sp.code} – {sp.name} (Stok: {sp.current_stock})
+                    {t('maintenance.modal.stockOption', {
+                      code: sp.code,
+                      name: sp.name,
+                      stock: formatNumber(sp.current_stock ?? 0, 2),
+                    })}
                   </option>
                 ))}
               </select>
             </div>
             <div>
               <label className="mb-1.5 block text-xs font-medium text-zinc-700">
-                Adet
+                {t('maintenance.modal.qty')}
               </label>
               <input
                 type="number"
@@ -599,7 +638,7 @@ export default function MaintenanceView({
 
           <div>
             <label className="mb-1.5 block text-xs font-medium text-zinc-700">
-              Arıza / Bakım Açıklaması
+              {t('maintenance.modal.description')}
             </label>
             <input
               type="text"
@@ -608,7 +647,7 @@ export default function MaintenanceView({
               onChange={(e) =>
                 setForm({ ...form, description: e.target.value })
               }
-              placeholder="Örn: Hidrolik basınç düşüşü ve valf değişimi"
+              placeholder={t('maintenance.modal.descriptionPlaceholder')}
               className={INPUT_CLASS}
             />
           </div>
@@ -619,10 +658,12 @@ export default function MaintenanceView({
               variant="secondary"
               onClick={() => setIsNewModalOpen(false)}
             >
-              İptal
+              {t('common.cancel')}
             </Button>
             <Button type="submit" variant="primary" disabled={busyId === 'create'}>
-              {busyId === 'create' ? 'Oluşturuluyor...' : 'Bakım Emrini Oluştur'}
+              {busyId === 'create'
+                ? t('common.creating')
+                : t('maintenance.modal.submitBtn')}
             </Button>
           </div>
         </form>

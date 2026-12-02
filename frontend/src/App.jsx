@@ -32,8 +32,10 @@ import QualityView from './views/QualityView';
 import MaintenanceView from './views/MaintenanceView';
 import ExcelPlanningView from './views/ExcelPlanningView';
 import ScorecardView from './views/ScorecardView';
+import { useI18n } from './i18n/I18nProvider';
 
 function PlasticFactoryWorkspace({ username, onReturnToEntry }) {
+  const { t, formatNumber } = useI18n();
   const [activeTab, setActiveTab] = useState('dashboard');
   const [dashboard, setDashboard] = useState(null);
   const [items, setItems] = useState([]);
@@ -64,7 +66,7 @@ function PlasticFactoryWorkspace({ username, onReturnToEntry }) {
   const [toasts, setToasts] = useState([]);
 
   const activeNav = NAV_ITEMS.find((n) => n.id === activeTab);
-  const pageTitle = activeNav ? activeNav.label : 'Vaka Özeti';
+  const pageTitle = activeNav ? t(activeNav.labelKey) : t('layout.nav.dashboard');
 
   const pushToast = useCallback((type, title, message) => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -145,11 +147,8 @@ function PlasticFactoryWorkspace({ username, onReturnToEntry }) {
       } catch (err) {
         pushToast(
           'error',
-          'Bağlantı Hatası',
-          extractApiError(
-            err,
-            'Sunucu verileri alınamadı. Backend servisinin çalıştığından emin olun.'
-          )
+          t('app.toasts.connectionErrorTitle'),
+          extractApiError(err, t('app.toasts.connectionErrorMessage'))
         );
         return null;
       } finally {
@@ -157,7 +156,7 @@ function PlasticFactoryWorkspace({ username, onReturnToEntry }) {
         setIsRefreshing(false);
       }
     },
-    [pushToast]
+    [pushToast, t]
   );
 
   useEffect(() => {
@@ -171,9 +170,13 @@ function PlasticFactoryWorkspace({ username, onReturnToEntry }) {
       await fetchAllData({ silent: true });
       setIsResetModalOpen(false);
       setActiveCrisisModal(null);
-      pushToast('success', 'Sandbox Sıfırlandı', res.message);
+      pushToast('success', t('app.toasts.sandboxResetTitle'), res.message);
     } catch (err) {
-      pushToast('error', 'Sıfırlama Başarısız', extractApiError(err));
+      pushToast(
+        'error',
+        t('app.toasts.resetFailedTitle'),
+        extractApiError(err, t('app.genericError'))
+      );
     } finally {
       setIsResetting(false);
     }
@@ -187,11 +190,18 @@ function PlasticFactoryWorkspace({ username, onReturnToEntry }) {
       setActiveCrisisModal(null);
       pushToast(
         'info',
-        'Sektör Değiştirildi',
-        `${simRes.sector_name} senaryosu (Gün 1 / 5) yüklendi.`
+        t('app.toasts.sectorSwitchedTitle'),
+        t('app.toasts.sectorSwitchedMessage', {
+          sector: simRes.sector_name,
+          maxDays: simRes.max_days ?? 5,
+        })
       );
     } catch (err) {
-      pushToast('error', 'Sektör Değiştirilemedi', extractApiError(err));
+      pushToast(
+        'error',
+        t('app.toasts.sectorSwitchFailedTitle'),
+        extractApiError(err, t('app.genericError'))
+      );
     } finally {
       setIsSwitchingSector(false);
     }
@@ -207,18 +217,25 @@ function PlasticFactoryWorkspace({ username, onReturnToEntry }) {
         setActiveCrisisModal(triggered);
         pushToast(
           'error',
-          `Gün ${simRes.current_day} · Kriz Tetiklendi`,
+          t('app.toasts.crisisTriggeredTitle', { day: simRes.current_day }),
           `${triggered.code}: ${triggered.title}`
         );
       } else {
         pushToast(
           'info',
-          `Gün ${simRes.current_day} / ${simRes.max_days}`,
-          'Simülasyon bir sonraki iş gününe ilerletildi.'
+          t('app.toasts.dayAdvancedTitle', {
+            current: simRes.current_day,
+            max: simRes.max_days,
+          }),
+          t('app.toasts.dayAdvancedMessage')
         );
       }
     } catch (err) {
-      pushToast('error', 'Gün İlerletilemedi', extractApiError(err));
+      pushToast(
+        'error',
+        t('app.toasts.dayAdvanceFailedTitle'),
+        extractApiError(err, t('app.genericError'))
+      );
     } finally {
       setIsAdvancing(false);
     }
@@ -232,11 +249,15 @@ function PlasticFactoryWorkspace({ username, onReturnToEntry }) {
       setActiveCrisisModal(null);
       pushToast(
         'success',
-        'Kriz Kararı Uygulandı',
-        'Operasyonel değişiklikler fabrika planına işlendi.'
+        t('app.toasts.crisisResolvedTitle'),
+        t('app.toasts.crisisResolvedMessage')
       );
     } catch (err) {
-      pushToast('error', 'Kriz Çözülemedi', extractApiError(err));
+      pushToast(
+        'error',
+        t('app.toasts.crisisResolveFailedTitle'),
+        extractApiError(err, t('app.genericError'))
+      );
     } finally {
       setIsResolvingCrisis(false);
     }
@@ -251,11 +272,17 @@ function PlasticFactoryWorkspace({ username, onReturnToEntry }) {
       const finalScore = simRes.scorecard?.final_score ?? 0;
       pushToast(
         simRes.scorecard?.passed ? 'success' : 'info',
-        'Hafta Tamamlandı',
-        `Fabrika Karnesi oluşturuldu. Genel Final Puanı: ${finalScore.toFixed(1)} / 100`
+        t('app.toasts.weekCompletedTitle'),
+        t('app.toasts.weekCompletedMessage', {
+          score: formatNumber(finalScore, 1),
+        })
       );
     } catch (err) {
-      pushToast('error', 'Hafta Bitirilemedi', extractApiError(err));
+      pushToast(
+        'error',
+        t('app.toasts.weekFinishFailedTitle'),
+        extractApiError(err, t('app.genericError'))
+      );
     } finally {
       setIsAdvancing(false);
     }
@@ -267,11 +294,20 @@ function PlasticFactoryWorkspace({ username, onReturnToEntry }) {
       await fetchAllData({ silent: true });
       pushToast(
         'success',
-        'Sevkiyat Tamamlandı',
-        `${order.order_no} numaralı sipariş (${order.quantity.toLocaleString('tr-TR')} ${order.item_unit} ${order.item_code}) sevk edildi.`
+        t('app.toasts.fulfillSuccessTitle'),
+        t('app.toasts.fulfillSuccessMessage', {
+          orderNo: order.order_no,
+          qty: formatNumber(order.quantity, 0),
+          unit: order.item_unit,
+          itemCode: order.item_code,
+        })
       );
     } catch (err) {
-      pushToast('error', 'Sevkiyat Reddedildi', extractApiError(err));
+      pushToast(
+        'error',
+        t('app.toasts.fulfillFailedTitle'),
+        extractApiError(err, t('app.genericError'))
+      );
     }
   };
 
@@ -281,16 +317,27 @@ function PlasticFactoryWorkspace({ username, onReturnToEntry }) {
       await fetchAllData({ silent: true });
       const purgingSuffix =
         wo.purging_setup_min > 0
-          ? ` (+${wo.purging_setup_min} dk temizlik dahil)`
+          ? t('app.toasts.woPurgingSuffix', { min: wo.purging_setup_min })
           : '';
       pushToast(
         'success',
-        'İş Emri Oluşturuldu',
-        `${wo.wo_no} (${wo.item_code}, ${wo.planned_qty.toLocaleString('tr-TR')} adet) ${wo.machine_code} makinesine ${wo.estimated_hours} saat${purgingSuffix} olarak atandı.`
+        t('app.toasts.woCreatedTitle'),
+        t('app.toasts.woCreatedMessage', {
+          woNo: wo.wo_no,
+          itemCode: wo.item_code,
+          qty: formatNumber(wo.planned_qty, 0),
+          machineCode: wo.machine_code,
+          hours: formatNumber(wo.estimated_hours, 2),
+          purgingSuffix,
+        })
       );
       return wo;
     } catch (err) {
-      pushToast('error', 'İş Emri Oluşturulamadı', extractApiError(err));
+      pushToast(
+        'error',
+        t('app.toasts.woCreateFailedTitle'),
+        extractApiError(err, t('app.genericError'))
+      );
       return null;
     }
   };
@@ -304,11 +351,21 @@ function PlasticFactoryWorkspace({ username, onReturnToEntry }) {
       await fetchAllData({ silent: true });
       pushToast(
         'info',
-        overtimeEnabled ? 'Fazla Mesai Açıldı' : 'Fazla Mesai Kapatıldı',
-        `${updated.code} kapasitesi ${updated.weekly_capacity_hours} saat olarak güncellendi (Saatlik: ₺${updated.effective_hourly_cost}).`
+        overtimeEnabled
+          ? t('app.toasts.overtimeEnabledTitle')
+          : t('app.toasts.overtimeDisabledTitle'),
+        t('app.toasts.overtimeUpdatedMessage', {
+          code: updated.code,
+          hours: formatNumber(updated.weekly_capacity_hours, 2),
+          cost: formatNumber(updated.effective_hourly_cost, 2),
+        })
       );
     } catch (err) {
-      pushToast('error', 'Fazla Mesai Güncellenemedi', extractApiError(err));
+      pushToast(
+        'error',
+        t('app.toasts.overtimeUpdateFailedTitle'),
+        extractApiError(err, t('app.genericError'))
+      );
     }
   };
 
@@ -323,29 +380,45 @@ function PlasticFactoryWorkspace({ username, onReturnToEntry }) {
       if (nextStatus === 'IN_PROGRESS') {
         pushToast(
           'info',
-          'Üretim Başlatıldı',
-          `${updated.wo_no} iş emri ${updated.machine_code} makinesinde üretime alındı.`
+          t('app.toasts.woStartedTitle'),
+          t('app.toasts.woStartedMessage', {
+            woNo: updated.wo_no,
+            machineCode: updated.machine_code,
+          })
         );
       } else if (nextStatus === 'COMPLETED') {
         const scrapNote =
           updated.scrap_qty > 0
-            ? ` (${updated.scrap_qty.toLocaleString('tr-TR')} adet fire kaydedildi)`
+            ? t('app.toasts.woScrapNote', {
+                qty: formatNumber(updated.scrap_qty, 0),
+              })
             : '';
         const qcNote =
           updated.qc_status === 'PENDING_FINAL_QC'
-            ? ' Final kalite muayenesine alındı; onaylanmadan sevk edilemez.'
-            : ` ${updated.good_qty.toLocaleString('tr-TR')} adet ${updated.item_code} stoğa eklendi.`;
+            ? t('app.toasts.woPendingFinalQcNote')
+            : t('app.toasts.woAddedToStockNote', {
+                qty: formatNumber(updated.good_qty, 0),
+                itemCode: updated.item_code,
+              });
         pushToast(
           'success',
           updated.qc_status === 'PENDING_FINAL_QC'
-            ? 'Üretim Tamamlandı (Final Kalitede)'
-            : 'İş Emri Tamamlandı',
-          `${updated.wo_no} tamamlandı${scrapNote}.${qcNote}`
+            ? t('app.toasts.woCompletedPendingQcTitle')
+            : t('app.toasts.woCompletedTitle'),
+          t('app.toasts.woCompletedMessage', {
+            woNo: updated.wo_no,
+            scrapNote,
+            qcNote,
+          })
         );
       }
       return updated;
     } catch (err) {
-      pushToast('error', 'Durum Güncellenemedi', extractApiError(err));
+      pushToast(
+        'error',
+        t('app.toasts.statusUpdateFailedTitle'),
+        extractApiError(err, t('app.genericError'))
+      );
       return null;
     }
   };
@@ -356,12 +429,19 @@ function PlasticFactoryWorkspace({ username, onReturnToEntry }) {
       await fetchAllData({ silent: true });
       pushToast(
         'success',
-        'İş Emri Aktarıldı',
-        `${updated.wo_no} başarıyla ${updated.machine_code} makinesine aktarıldı.`
+        t('app.toasts.woReassignedTitle'),
+        t('app.toasts.woReassignedMessage', {
+          woNo: updated.wo_no,
+          machineCode: updated.machine_code,
+        })
       );
       return updated;
     } catch (err) {
-      pushToast('error', 'Makine Aktarımı Başarısız', extractApiError(err));
+      pushToast(
+        'error',
+        t('app.toasts.woReassignFailedTitle'),
+        extractApiError(err, t('app.genericError'))
+      );
       return null;
     }
   };
@@ -372,12 +452,21 @@ function PlasticFactoryWorkspace({ username, onReturnToEntry }) {
       await fetchAllData({ silent: true });
       pushToast(
         'success',
-        'Satın Alma Siparişi Oluşturuldu',
-        `${po.po_no} (${po.quantity.toLocaleString('tr-TR')} ${po.item_unit} ${po.item_code}) kaydedildi.`
+        t('app.toasts.poCreatedTitle'),
+        t('app.toasts.poCreatedMessage', {
+          poNo: po.po_no,
+          qty: formatNumber(po.quantity, 0),
+          unit: po.item_unit,
+          itemCode: po.item_code,
+        })
       );
       return po;
     } catch (err) {
-      pushToast('error', 'Sipariş Oluşturulamadı', extractApiError(err));
+      pushToast(
+        'error',
+        t('app.toasts.poCreateFailedTitle'),
+        extractApiError(err, t('app.genericError'))
+      );
       return null;
     }
   };
@@ -388,13 +477,24 @@ function PlasticFactoryWorkspace({ username, onReturnToEntry }) {
       await fetchAllData({ silent: true });
       pushToast(
         'success',
-        requireQc ? 'Giriş Kaliteye Alındı' : 'Malzeme Teslim Alındı',
         requireQc
-          ? `${updated.po_no} giriş kalite muayenesine alındı; onaylanmadan üretimde kullanılamaz.`
-          : `${updated.po_no} teslim alındı. ${updated.quantity.toLocaleString('tr-TR')} ${updated.item_unit} ${updated.item_code} stoğa işlendi.`
+          ? t('app.toasts.poReceivedQcTitle')
+          : t('app.toasts.poReceivedTitle'),
+        requireQc
+          ? t('app.toasts.poReceivedQcMessage', { poNo: updated.po_no })
+          : t('app.toasts.poReceivedMessage', {
+              poNo: updated.po_no,
+              qty: formatNumber(updated.quantity, 0),
+              unit: updated.item_unit,
+              itemCode: updated.item_code,
+            })
       );
     } catch (err) {
-      pushToast('error', 'Teslim Alma Hatası', extractApiError(err));
+      pushToast(
+        'error',
+        t('app.toasts.poReceiveFailedTitle'),
+        extractApiError(err, t('app.genericError'))
+      );
     }
   };
 
@@ -403,10 +503,18 @@ function PlasticFactoryWorkspace({ username, onReturnToEntry }) {
     try {
       const ins = await erpApi.createInspection(payload);
       await fetchAllData({ silent: true });
-      pushToast('success', 'Muayene Oluşturuldu', `${ins.inspection_no} kaydedildi.`);
+      pushToast(
+        'success',
+        t('app.toasts.inspectionCreatedTitle'),
+        t('app.toasts.inspectionCreatedMessage', { no: ins.inspection_no })
+      );
       return ins;
     } catch (err) {
-      pushToast('error', 'Muayene Oluşturulamadı', extractApiError(err));
+      pushToast(
+        'error',
+        t('app.toasts.inspectionCreateFailedTitle'),
+        extractApiError(err, t('app.genericError'))
+      );
       return null;
     }
   };
@@ -417,12 +525,20 @@ function PlasticFactoryWorkspace({ username, onReturnToEntry }) {
       await fetchAllData({ silent: true });
       pushToast(
         ins.rejected_qty > 0 ? 'info' : 'success',
-        'Muayene Sonuçlandı',
-        `${ins.inspection_no}: ${ins.approved_qty} onay, ${ins.rejected_qty} karantina/red.`
+        t('app.toasts.inspectionRecordedTitle'),
+        t('app.toasts.inspectionRecordedMessage', {
+          no: ins.inspection_no,
+          approved: formatNumber(ins.approved_qty, 0),
+          rejected: formatNumber(ins.rejected_qty, 0),
+        })
       );
       return ins;
     } catch (err) {
-      pushToast('error', 'Muayene Kaydedilemedi', extractApiError(err));
+      pushToast(
+        'error',
+        t('app.toasts.inspectionRecordFailedTitle'),
+        extractApiError(err, t('app.genericError'))
+      );
       return null;
     }
   };
@@ -431,10 +547,18 @@ function PlasticFactoryWorkspace({ username, onReturnToEntry }) {
     try {
       const ncr = await erpApi.updateNcrAnalysis(ncrId, payload);
       await fetchAllData({ silent: true });
-      pushToast('success', '5-Why / CAPA Güncellendi', `${ncr.ncr_no} kaydedildi.`);
+      pushToast(
+        'success',
+        t('app.toasts.ncrUpdatedTitle'),
+        t('app.toasts.ncrUpdatedMessage', { no: ncr.ncr_no })
+      );
       return ncr;
     } catch (err) {
-      pushToast('error', 'NCR Güncellenemedi', extractApiError(err));
+      pushToast(
+        'error',
+        t('app.toasts.ncrUpdateFailedTitle'),
+        extractApiError(err, t('app.genericError'))
+      );
       return null;
     }
   };
@@ -443,10 +567,18 @@ function PlasticFactoryWorkspace({ username, onReturnToEntry }) {
     try {
       const ncr = await erpApi.applyNcrDisposition(ncrId, payload);
       await fetchAllData({ silent: true });
-      pushToast('success', 'NCR Kararı Uygulandı', `${ncr.ncr_no} işlendi.`);
+      pushToast(
+        'success',
+        t('app.toasts.ncrDispositionTitle'),
+        t('app.toasts.ncrDispositionMessage', { no: ncr.ncr_no })
+      );
       return ncr;
     } catch (err) {
-      pushToast('error', 'NCR Kararı Başarısız', extractApiError(err));
+      pushToast(
+        'error',
+        t('app.toasts.ncrDispositionFailedTitle'),
+        extractApiError(err, t('app.genericError'))
+      );
       return null;
     }
   };
@@ -458,12 +590,19 @@ function PlasticFactoryWorkspace({ username, onReturnToEntry }) {
       await fetchAllData({ silent: true });
       pushToast(
         'info',
-        'Bakım Emri Oluşturuldu',
-        `${mwo.mwo_no} (${mwo.machine_code}) kaydedildi.`
+        t('app.toasts.mwoCreatedTitle'),
+        t('app.toasts.mwoCreatedMessage', {
+          no: mwo.mwo_no,
+          machineCode: mwo.machine_code,
+        })
       );
       return mwo;
     } catch (err) {
-      pushToast('error', 'Bakım Emri Oluşturulamadı', extractApiError(err));
+      pushToast(
+        'error',
+        t('app.toasts.mwoCreateFailedTitle'),
+        extractApiError(err, t('app.genericError'))
+      );
       return null;
     }
   };
@@ -472,9 +611,17 @@ function PlasticFactoryWorkspace({ username, onReturnToEntry }) {
     try {
       const mwo = await erpApi.startMaintenanceOrder(mwoId);
       await fetchAllData({ silent: true });
-      pushToast('info', 'Bakım Başlatıldı', `${mwo.mwo_no} işleme alındı.`);
+      pushToast(
+        'info',
+        t('app.toasts.mwoStartedTitle'),
+        t('app.toasts.mwoStartedMessage', { no: mwo.mwo_no })
+      );
     } catch (err) {
-      pushToast('error', 'Bakım Başlatılamadı', extractApiError(err));
+      pushToast(
+        'error',
+        t('app.toasts.mwoStartFailedTitle'),
+        extractApiError(err, t('app.genericError'))
+      );
     }
   };
 
@@ -484,11 +631,19 @@ function PlasticFactoryWorkspace({ username, onReturnToEntry }) {
       await fetchAllData({ silent: true });
       pushToast(
         'success',
-        'Bakım Tamamlandı',
-        `${mwo.mwo_no} kapatıldı (Maliyet: ₺${mwo.maintenance_cost.toLocaleString('tr-TR')}). ${mwo.machine_code} tekrar kullanıma açıldı.`
+        t('app.toasts.mwoCompletedTitle'),
+        t('app.toasts.mwoCompletedMessage', {
+          no: mwo.mwo_no,
+          cost: formatNumber(mwo.maintenance_cost, 0),
+          machineCode: mwo.machine_code,
+        })
       );
     } catch (err) {
-      pushToast('error', 'Bakım Tamamlanamadı', extractApiError(err));
+      pushToast(
+        'error',
+        t('app.toasts.mwoCompleteFailedTitle'),
+        extractApiError(err, t('app.genericError'))
+      );
     }
   };
 
@@ -498,11 +653,18 @@ function PlasticFactoryWorkspace({ username, onReturnToEntry }) {
       await fetchAllData({ silent: true });
       pushToast(
         'info',
-        'Periyodik Bakım Başlatıldı',
-        `${mwo.mwo_no} (${mwo.machine_code}) açıldı ve planlı kapasite güncellendi.`
+        t('app.toasts.scheduleTriggeredTitle'),
+        t('app.toasts.scheduleTriggeredMessage', {
+          no: mwo.mwo_no,
+          machineCode: mwo.machine_code,
+        })
       );
     } catch (err) {
-      pushToast('error', 'Periyodik Bakım Hatası', extractApiError(err));
+      pushToast(
+        'error',
+        t('app.toasts.scheduleTriggerFailedTitle'),
+        extractApiError(err, t('app.genericError'))
+      );
     }
   };
 
@@ -514,9 +676,17 @@ function PlasticFactoryWorkspace({ username, onReturnToEntry }) {
       if (active) {
         setActiveCrisisModal(active);
       }
-      pushToast('error', 'Simülasyon Olayı Tetiklendi', `${eventCode} aktif edildi.`);
+      pushToast(
+        'error',
+        t('app.toasts.eventTriggeredTitle'),
+        t('app.toasts.eventTriggeredMessage', { code: eventCode })
+      );
     } catch (err) {
-      pushToast('error', 'Olay Tetiklenemedi', extractApiError(err));
+      pushToast(
+        'error',
+        t('app.toasts.eventTriggerFailedTitle'),
+        extractApiError(err, t('app.genericError'))
+      );
     }
   };
 
@@ -525,8 +695,8 @@ function PlasticFactoryWorkspace({ username, onReturnToEntry }) {
       const response = await erpApi.downloadExcelTemplate();
       const filename =
         simulation?.active_sector === 'food_bottling'
-          ? 'Gida_Dolum_Planlama_Sablonu.xlsx'
-          : 'Plastik_Enjeksiyon_Planlama_Sablonu.xlsx';
+          ? t('app.excel.foodFilename')
+          : t('app.excel.plasticFilename');
       const blob = new Blob([response.data], {
         type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       });
@@ -540,11 +710,15 @@ function PlasticFactoryWorkspace({ username, onReturnToEntry }) {
       window.URL.revokeObjectURL(url);
       pushToast(
         'success',
-        'Şablon İndirildi',
-        'Sarı renkli hücreleri Excel formülleri (=) ile doldurup kaydederek sisteme yükleyiniz.'
+        t('app.toasts.excelDownloadedTitle'),
+        t('app.toasts.excelDownloadedMessage')
       );
     } catch (err) {
-      pushToast('error', 'Şablon İndirilemedi', extractApiError(err));
+      pushToast(
+        'error',
+        t('app.toasts.excelDownloadFailedTitle'),
+        extractApiError(err, t('app.genericError'))
+      );
     }
   };
 
@@ -554,14 +728,23 @@ function PlasticFactoryWorkspace({ username, onReturnToEntry }) {
       await fetchAllData({ silent: true });
       pushToast(
         report.passed ? 'success' : 'info',
-        report.passed ? 'Doğrulama Başarılı' : 'Doğrulama Tamamlandı',
-        `Puan: ${report.score.toFixed(1)} / 100 (${
-          report.passed ? 'BAŞARILI' : 'Başarısız · Min. 80'
-        })`
+        report.passed
+          ? t('app.toasts.excelGradedPassedTitle')
+          : t('app.toasts.excelGradedDoneTitle'),
+        t('app.toasts.excelGradedMessage', {
+          score: formatNumber(report.score, 1),
+          status: report.passed
+            ? t('app.excel.statusPassed')
+            : t('app.excel.statusFailed'),
+        })
       );
       return report;
     } catch (err) {
-      pushToast('error', 'Doğrulama Hatası', extractApiError(err));
+      pushToast(
+        'error',
+        t('app.toasts.excelGradeFailedTitle'),
+        extractApiError(err, t('app.genericError'))
+      );
       return null;
     }
   };
@@ -599,7 +782,7 @@ function PlasticFactoryWorkspace({ username, onReturnToEntry }) {
             <div className="flex h-60 items-center justify-center rounded-lg border border-zinc-200 bg-white">
               <div className="flex items-center gap-2.5 text-xs font-medium text-zinc-500">
                 <span className="h-4 w-4 animate-spin rounded-full border-2 border-zinc-200 border-t-zinc-900" />
-                Veriler yükleniyor...
+                {t('app.loadingData')}
               </div>
             </div>
           ) : (
@@ -701,12 +884,13 @@ function PlasticFactoryWorkspace({ username, onReturnToEntry }) {
 
       <ConfirmModal
         isOpen={isResetModalOpen}
-        title="Sandbox'ı Sıfırla"
-        message={`Tüm iş emirleri, satın alma kayıtları, stok hareketleri, kriz kararları ve Excel gönderimleri silinerek ${
-          simulation?.sector_name || 'aktif sektör'
-        } başlangıç verileri (Gün 1 / 5) geri yüklenecektir. Devam edilsin mi?`}
-        confirmLabel="Sıfırla"
-        cancelLabel="Vazgeç"
+        title={t('app.resetModal.title')}
+        message={t('app.resetModal.message', {
+          sector: simulation?.sector_name || t('app.resetModal.defaultSector'),
+          maxDays: simulation?.max_days ?? 5,
+        })}
+        confirmLabel={t('app.resetModal.confirm')}
+        cancelLabel={t('app.resetModal.cancel')}
         isLoading={isResetting}
         onConfirm={handleResetSandbox}
         onCancel={() => setIsResetModalOpen(false)}
@@ -718,6 +902,7 @@ function PlasticFactoryWorkspace({ username, onReturnToEntry }) {
 }
 
 export default function App() {
+  useI18n();
   const [route, setRoute] = useState(() => parseRoute(window.location.pathname));
   const [userSession, setUserSession] = useState(() => loadUserSession());
   const [isEntering, setIsEntering] = useState(false);
