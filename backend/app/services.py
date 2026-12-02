@@ -8,14 +8,22 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.models import (
     BomItem,
+    InspectionStatus,
+    InspectionType,
     Item,
     ItemType,
     Machine,
     MachineStatus,
     MachineType,
     Mold,
+    NonConformanceReport,
+    NcrDisposition,
+    NcrSeverity,
+    NcrStatus,
     PurchaseOrder,
     PurchaseOrderStatus,
+    QualityInspection,
+    QualityInspectionPlan,
     SalesOrder,
     SalesOrderStatus,
     SimulationState,
@@ -23,6 +31,7 @@ from app.models import (
     Supplier,
     WorkOrder,
     WorkOrderStatus,
+    utc_now,
 )
 from app.schemas import (
     BomComponentRead,
@@ -112,6 +121,8 @@ def serialize_item(item: Item) -> ItemRead:
         type=item.type,
         unit=item.unit,
         current_stock=round(item.current_stock, 4),
+        pending_qc_stock=round(item.pending_qc_stock, 4),
+        quarantine_stock=round(item.quarantine_stock, 4),
         safety_stock=round(item.safety_stock, 4),
         unit_cost=item.unit_cost,
         specs=item.specs,
@@ -183,6 +194,11 @@ def serialize_work_order(wo: WorkOrder) -> WorkOrderRead:
         mold_name=wo.mold.name,
         mold_required_tonnage=wo.mold.required_tonnage,
         planned_qty=wo.planned_qty,
+        good_qty=wo.good_qty,
+        scrap_qty=wo.scrap_qty,
+        rework_qty=wo.rework_qty,
+        is_rework=wo.is_rework,
+        qc_status=wo.qc_status,
         estimated_hours=wo.estimated_hours,
         purging_setup_min=round(wo.purging_setup_min, 1),
         purging_note=wo.purging_note,
@@ -242,6 +258,11 @@ def _serialize_machine(db: Session, machine: Machine, overtime_bonus: float) -> 
         effective_hourly_cost=effective_hourly,
         last_resin=machine.last_resin,
         last_color=machine.last_color,
+        manufacturer=machine.manufacturer,
+        model_no=machine.model_no,
+        installation_date=machine.installation_date,
+        criticality=machine.criticality,
+        operating_hours_total=machine.operating_hours_total,
         specs=machine.specs,
         allocated_hours=allocated,
         available_hours=available,
@@ -446,11 +467,11 @@ def create_purchase_order(db: Session, payload: PurchaseOrderCreate) -> Purchase
             detail="Seçilen malzeme sistemde bulunamadı.",
         )
 
-    if item.type not in (ItemType.RAW_MATERIAL, ItemType.PACKAGING):
+    if item.type not in (ItemType.RAW_MATERIAL, ItemType.PACKAGING, ItemType.SPARE_PART):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=(
-                "Satın alma yalnızca hammadde veya ambalaj için açılabilir. "
+                "Satın alma yalnızca hammadde, ambalaj veya yedek parça için açılabilir. "
                 f"{item.code} satın alma kalemi değildir."
             ),
         )
@@ -518,8 +539,10 @@ def create_purchase_order(db: Session, payload: PurchaseOrderCreate) -> Purchase
     return serialize_purchase_order(po_loaded)
 
 
-def receive_purchase_order(db: Session, po_id: int) -> PurchaseOrderRead:
-    """Transition an ORDERED purchase order to RECEIVED and increment item stock."""
+def receive_purchase_order(
+    db: Session, po_id: int, require_qc: bool = False
+) -> PurchaseOrderRead:
+    """Transition an ORDERED PO to RECEIVED; route to pending QC hold when require_qc=True."""
     po = db.scalars(
         select(PurchaseOrder)
         .options(joinedload(PurchaseOrder.item), joinedload(PurchaseOrder.supplier))
@@ -539,15 +562,57 @@ def receive_purchase_order(db: Session, po_id: int) -> PurchaseOrderRead:
 
     try:
         po.status = PurchaseOrderStatus.RECEIVED
-        po.item.current_stock = round(po.item.current_stock + po.quantity, 4)
-        db.add(
-            StockMovement(
-                item_id=po.item_id,
-                change_qty=round(po.quantity, 4),
-                reason="PO_RECEIPT",
-                reference_no=po.po_no,
+        if require_qc:
+            # Hold material out of usable inventory until Incoming Quality Inspection approves it
+            po.item.pending_qc_stock = round(po.item.pending_qc_stock + po.quantity, 4)
+            sim = db.scalars(select(SimulationState).limit(1)).first()
+            cur_day = sim.current_day if sim else 1
+            plan = db.scalars(
+                select(QualityInspectionPlan).where(
+                    QualityInspectionPlan.item_id == po.item_id,
+                    QualityInspectionPlan.inspection_type == InspectionType.INCOMING,
+                )
+            ).first()
+            ins_no = _generate_next_code(
+                db, QualityInspection, QualityInspection.inspection_no, "KLT", start=101
             )
-        )
+            db.add(
+                QualityInspection(
+                    inspection_no=ins_no,
+                    inspection_type=InspectionType.INCOMING,
+                    status=InspectionStatus.PENDING,
+                    item_id=po.item_id,
+                    plan_id=plan.id if plan else None,
+                    purchase_order_id=po.id,
+                    supplier_id=po.supplier_id,
+                    lot_qty=round(po.quantity, 4),
+                    sample_size=plan.sample_size if plan else 5,
+                    inspected_qty=0.0,
+                    approved_qty=0.0,
+                    rejected_qty=0.0,
+                    inspector_name="Giriş Kalite Kontrol",
+                    notes=f"{po.po_no} satın alma teslimatı giriş kalite onayında bekliyor.",
+                    inspection_day=cur_day,
+                )
+            )
+            db.add(
+                StockMovement(
+                    item_id=po.item_id,
+                    change_qty=0.0,
+                    reason="PO_QC_HOLD",
+                    reference_no=po.po_no,
+                )
+            )
+        else:
+            po.item.current_stock = round(po.item.current_stock + po.quantity, 4)
+            db.add(
+                StockMovement(
+                    item_id=po.item_id,
+                    change_qty=round(po.quantity, 4),
+                    reason="PO_RECEIPT",
+                    reference_no=po.po_no,
+                )
+            )
         db.commit()
     except Exception:
         db.rollback()
@@ -578,12 +643,18 @@ def fulfill_sales_order(db: Session, so_id: int) -> SalesOrderRead:
 
     if so.item.current_stock < so.quantity:
         deficit = round(so.quantity - so.item.current_stock, 2)
+        qc_note = ""
+        if so.item.pending_qc_stock > 0 or so.item.quarantine_stock > 0:
+            qc_note = (
+                f" [Final kalite onayında bekleyen: {so.item.pending_qc_stock:,.0f}, "
+                f"Karantina/Red: {so.item.quarantine_stock:,.0f} — onaylanmayan ürünler sevk edilemez]"
+            )
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=(
                 f"Yetersiz mamul stoğu: {so.order_no} siparişi için {so.quantity:,} {so.item.unit} "
-                f"{so.item.code} gerekiyor, mevcut stok {so.item.current_stock:,.0f} {so.item.unit} "
-                f"(Eksik: {deficit:,.0f} {so.item.unit})."
+                f"{so.item.code} gerekiyor, mevcut onaylı stok {so.item.current_stock:,.0f} {so.item.unit} "
+                f"(Eksik: {deficit:,.0f} {so.item.unit}).{qc_note}"
             ),
         )
 
@@ -633,10 +704,30 @@ def create_work_order(db: Session, payload: WorkOrderCreate) -> WorkOrderRead:
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Seçilen makine bulunamadı.",
         )
-    if machine.status == MachineStatus.MAINTENANCE:
+    if machine.status in (MachineStatus.MAINTENANCE, MachineStatus.BREAKDOWN):
+        state_tr = "arızalı" if machine.status == MachineStatus.BREAKDOWN else "bakımda"
+        min_t = int(machine.specs.get("tonnage", 0))
+        alts = db.scalars(
+            select(Machine).where(
+                Machine.id != machine.id,
+                Machine.machine_type == machine.machine_type,
+                Machine.status.notin_([MachineStatus.BREAKDOWN, MachineStatus.MAINTENANCE]),
+            )
+        ).all()
+        compatible_codes = [
+            m.code
+            for m in alts
+            if machine.machine_type == MachineType.ASSEMBLY_LINE
+            or int(m.specs.get("tonnage", 0)) >= min_t
+        ]
+        alt_hint = (
+            f" Önerilen alternatif makineler: {', '.join(compatible_codes[:3])}."
+            if compatible_codes
+            else ""
+        )
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"{machine.code} makinesi şu anda bakımda olduğu için iş emri atanamaz.",
+            detail=f"{machine.code} makinesi şu anda {state_tr} olduğu için iş emri atanamaz.{alt_hint}",
         )
 
     if payload.mold_id is not None:
@@ -769,9 +860,13 @@ def create_work_order(db: Session, payload: WorkOrderCreate) -> WorkOrderRead:
 
 
 def update_work_order_status(
-    db: Session, wo_id: int, target_status: WorkOrderStatus
+    db: Session,
+    wo_id: int,
+    target_status: WorkOrderStatus,
+    scrap_qty: int = 0,
+    require_final_qc: bool = False,
 ) -> WorkOrderRead:
-    """Handle Work Order lifecycle transitions with atomic multi-level MRP consumption."""
+    """Handle Work Order lifecycle transitions with atomic MRP, scrap tracking, rework, and final QC."""
     wo = db.scalars(
         select(WorkOrder)
         .options(
@@ -807,14 +902,86 @@ def update_work_order_status(
 
     # Transition: PLANNED -> IN_PROGRESS
     if target_status == WorkOrderStatus.IN_PROGRESS:
+        if wo.machine.status in (MachineStatus.BREAKDOWN, MachineStatus.MAINTENANCE):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"{wo.machine.code} makinesi arızalı/bakımda olduğu için üretim başlatılamaz. İşi alternatif bir makineye aktarın.",
+            )
         wo.status = WorkOrderStatus.IN_PROGRESS
         wo.machine.status = MachineStatus.RUNNING
         db.commit()
         db.refresh(wo)
         return serialize_work_order(wo)
 
-    # Transition: PLANNED or IN_PROGRESS -> COMPLETED (Atomic MRP consumption)
+    # Transition: PLANNED or IN_PROGRESS -> COMPLETED
     if target_status == WorkOrderStatus.COMPLETED:
+        if scrap_qty < 0 or scrap_qty > wo.planned_qty:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Fire miktarı ({scrap_qty}) 0 ile planlanan miktar ({wo.planned_qty}) arasında olmalıdır.",
+            )
+        good_qty = wo.planned_qty - scrap_qty
+        sim = db.scalars(select(SimulationState).limit(1)).first()
+        cur_day = sim.current_day if sim else 1
+
+        # Rework Work Order completion: consumes quarantine_stock and releases good_qty -> current_stock
+        if wo.is_rework:
+            try:
+                deduct_q = min(wo.item.quarantine_stock, float(wo.planned_qty))
+                wo.item.quarantine_stock = max(0.0, round(wo.item.quarantine_stock - deduct_q, 4))
+                if good_qty > 0:
+                    wo.item.current_stock = round(wo.item.current_stock + good_qty, 4)
+                    db.add(
+                        StockMovement(
+                            item_id=wo.item_id,
+                            change_qty=float(good_qty),
+                            reason="REWORK_RELEASE",
+                            reference_no=wo.wo_no,
+                        )
+                    )
+                if scrap_qty > 0:
+                    db.add(
+                        StockMovement(
+                            item_id=wo.item_id,
+                            change_qty=-float(scrap_qty),
+                            reason="WO_SCRAP",
+                            reference_no=wo.wo_no,
+                        )
+                    )
+                wo.good_qty = good_qty
+                wo.scrap_qty = scrap_qty
+                wo.qc_status = "PASSED"
+                wo.status = WorkOrderStatus.COMPLETED
+
+                linked_ncr = db.scalars(
+                    select(NonConformanceReport).where(
+                        NonConformanceReport.rework_work_order_id == wo.id
+                    )
+                ).first()
+                if linked_ncr is not None:
+                    linked_ncr.status = NcrStatus.CLOSED
+                    linked_ncr.closed_at = utc_now()
+
+                other_running = (
+                    db.scalar(
+                        select(func.count(WorkOrder.id)).where(
+                            WorkOrder.machine_id == wo.machine_id,
+                            WorkOrder.id != wo.id,
+                            WorkOrder.status == WorkOrderStatus.IN_PROGRESS,
+                        )
+                    )
+                    or 0
+                )
+                if other_running == 0 and wo.machine.status == MachineStatus.RUNNING:
+                    wo.machine.status = MachineStatus.IDLE
+
+                db.commit()
+            except Exception:
+                db.rollback()
+                raise
+            db.refresh(wo)
+            return serialize_work_order(wo)
+
         bom_lines = db.scalars(
             select(BomItem)
             .options(joinedload(BomItem.component_item))
@@ -827,7 +994,7 @@ def update_work_order_status(
                 detail=f"{wo.item.code} ürünü için tanımlı ürün ağacı (BOM) bulunamadı.",
             )
 
-        # Phase 1: Verify stock sufficiency for ALL BOM components (raw, packaging, AND semi-finished)
+        # Phase 1: Verify usable approved stock sufficiency for ALL BOM components
         consumption_plan: list[tuple[Item, float]] = []
         shortages: list[str] = []
 
@@ -838,16 +1005,20 @@ def update_work_order_status(
             )
             if component.current_stock + 1e-9 < required_qty:
                 deficit = round(required_qty - component.current_stock, 2)
-                semi_hint = (
-                    " [Önce enjeksiyon preslerinde bu yarı mamulü üretmelisiniz]"
-                    if component.type == ItemType.SEMI_FINISHED
-                    else ""
-                )
+                extra_hints = []
+                if component.type == ItemType.SEMI_FINISHED:
+                    extra_hints.append("Önce enjeksiyon preslerinde bu yarı mamulü üretmelisiniz")
+                if component.pending_qc_stock > 0 or component.quarantine_stock > 0:
+                    extra_hints.append(
+                        f"Kalite onayında bekleyen: {component.pending_qc_stock:.2f}, "
+                        f"Karantina: {component.quarantine_stock:.2f} — onaysız malzeme üretimde kullanılamaz"
+                    )
+                hint_str = f" [{' | '.join(extra_hints)}]" if extra_hints else ""
                 shortages.append(
                     f"{component.code} ({component.name}): "
                     f"Gerekli {required_qty:.2f} {component.unit}, "
-                    f"Mevcut {component.current_stock:.2f} {component.unit}, "
-                    f"Eksik {deficit:.2f} {component.unit}{semi_hint}"
+                    f"Mevcut Onaylı {component.current_stock:.2f} {component.unit}, "
+                    f"Eksik {deficit:.2f} {component.unit}{hint_str}"
                 )
             consumption_plan.append((component, required_qty))
 
@@ -861,7 +1032,7 @@ def update_work_order_status(
                 ),
             )
 
-        # Phase 2: Execute all deductions, output receipt, and audit logs atomically
+        # Phase 2: Execute all deductions, good/scrap receipt, optional final QC gate, and audit logs atomically
         try:
             for component, required_qty in consumption_plan:
                 component.current_stock = round(component.current_stock - required_qty, 4)
@@ -874,16 +1045,94 @@ def update_work_order_status(
                     )
                 )
 
-            wo.item.current_stock = round(wo.item.current_stock + wo.planned_qty, 4)
-            db.add(
-                StockMovement(
-                    item_id=wo.item_id,
-                    change_qty=float(wo.planned_qty),
-                    reason="WO_PRODUCTION",
-                    reference_no=wo.wo_no,
+            wo.good_qty = good_qty
+            wo.scrap_qty = scrap_qty
+
+            if require_final_qc and good_qty > 0:
+                wo.item.pending_qc_stock = round(wo.item.pending_qc_stock + good_qty, 4)
+                wo.qc_status = "PENDING"
+                plan = db.scalars(
+                    select(QualityInspectionPlan).where(
+                        QualityInspectionPlan.item_id == wo.item_id,
+                        QualityInspectionPlan.inspection_type == InspectionType.FINAL,
+                    )
+                ).first()
+                ins_no = _generate_next_code(
+                    db, QualityInspection, QualityInspection.inspection_no, "KLT", start=101
                 )
-            )
+                db.add(
+                    QualityInspection(
+                        inspection_no=ins_no,
+                        inspection_type=InspectionType.FINAL,
+                        status=InspectionStatus.PENDING,
+                        item_id=wo.item_id,
+                        plan_id=plan.id if plan else None,
+                        work_order_id=wo.id,
+                        machine_id=wo.machine_id,
+                        lot_qty=float(good_qty),
+                        sample_size=plan.sample_size if plan else 5,
+                        inspected_qty=0.0,
+                        approved_qty=0.0,
+                        rejected_qty=0.0,
+                        inspector_name="Final Kalite Kontrol",
+                        notes=f"{wo.wo_no} üretimi final kalite onayı için bekliyor.",
+                        inspection_day=cur_day,
+                    )
+                )
+                db.add(
+                    StockMovement(
+                        item_id=wo.item_id,
+                        change_qty=0.0,
+                        reason="WO_QC_HOLD",
+                        reference_no=wo.wo_no,
+                    )
+                )
+            elif good_qty > 0:
+                wo.item.current_stock = round(wo.item.current_stock + good_qty, 4)
+                wo.qc_status = "PASSED"
+                db.add(
+                    StockMovement(
+                        item_id=wo.item_id,
+                        change_qty=float(good_qty),
+                        reason="WO_PRODUCTION",
+                        reference_no=wo.wo_no,
+                    )
+                )
+
+            if scrap_qty > 0:
+                db.add(
+                    StockMovement(
+                        item_id=wo.item_id,
+                        change_qty=-float(scrap_qty),
+                        reason="WO_SCRAP",
+                        reference_no=wo.wo_no,
+                    )
+                )
+                ncr_no = _generate_next_code(
+                    db, NonConformanceReport, NonConformanceReport.ncr_no, "NCR", start=101
+                )
+                db.add(
+                    NonConformanceReport(
+                        ncr_no=ncr_no,
+                        item_id=wo.item_id,
+                        work_order_id=wo.id,
+                        machine_id=wo.machine_id,
+                        defect_category="Üretim Firesi",
+                        severity=NcrSeverity.MEDIUM,
+                        qty_affected=float(scrap_qty),
+                        disposition=NcrDisposition.SCRAP,
+                        status=NcrStatus.OPEN,
+                        description=f"{wo.wo_no} tamamlanırken {scrap_qty} adet üretim firesi kaydedildi.",
+                        five_why_json=[],
+                        capa_status="OPEN",
+                        created_day=cur_day,
+                    )
+                )
+
             wo.status = WorkOrderStatus.COMPLETED
+            wo.machine.operating_hours_total = round(
+                wo.machine.operating_hours_total + wo.estimated_hours, 1
+            )
 
             other_running = (
                 db.scalar(

@@ -10,6 +10,8 @@ import InventoryView from './views/InventoryView';
 import BomMoldsView from './views/BomMoldsView';
 import ProductionView from './views/ProductionView';
 import PurchasingView from './views/PurchasingView';
+import QualityView from './views/QualityView';
+import MaintenanceView from './views/MaintenanceView';
 import ExcelPlanningView from './views/ExcelPlanningView';
 import ScorecardView from './views/ScorecardView';
 
@@ -24,6 +26,14 @@ export default function App() {
   const [purchaseOrders, setPurchaseOrders] = useState([]);
   const [excelSubmissions, setExcelSubmissions] = useState([]);
   const [simulation, setSimulation] = useState(null);
+  const [eventCatalog, setEventCatalog] = useState([]);
+  const [qualityDashboard, setQualityDashboard] = useState(null);
+  const [inspectionPlans, setInspectionPlans] = useState([]);
+  const [inspections, setInspections] = useState([]);
+  const [ncrs, setNcrs] = useState([]);
+  const [maintenanceDashboard, setMaintenanceDashboard] = useState(null);
+  const [maintenanceOrders, setMaintenanceOrders] = useState([]);
+  const [maintenanceSchedules, setMaintenanceSchedules] = useState([]);
 
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -68,6 +78,14 @@ export default function App() {
           poRes,
           excelRes,
           simRes,
+          catalogRes,
+          qDashRes,
+          plansRes,
+          insRes,
+          ncrRes,
+          pmDashRes,
+          mwoRes,
+          schRes,
         ] = await Promise.all([
           erpApi.getDashboard(),
           erpApi.getItems(),
@@ -78,6 +96,14 @@ export default function App() {
           erpApi.getPurchaseOrders(),
           erpApi.getExcelSubmissions(),
           erpApi.getSimulationState(),
+          erpApi.getEventCatalog(),
+          erpApi.getQualityDashboard(),
+          erpApi.getInspectionPlans(),
+          erpApi.getInspections(),
+          erpApi.getNcrs(),
+          erpApi.getMaintenanceDashboard(),
+          erpApi.getMaintenanceOrders(),
+          erpApi.getMaintenanceSchedules(),
         ]);
 
         setDashboard(dashRes);
@@ -89,6 +115,14 @@ export default function App() {
         setPurchaseOrders(poRes);
         setExcelSubmissions(excelRes);
         setSimulation(simRes);
+        setEventCatalog(catalogRes);
+        setQualityDashboard(qDashRes);
+        setInspectionPlans(plansRes);
+        setInspections(insRes);
+        setNcrs(ncrRes);
+        setMaintenanceDashboard(pmDashRes);
+        setMaintenanceOrders(mwoRes);
+        setMaintenanceSchedules(schRes);
         return simRes;
       } catch (err) {
         pushToast(
@@ -260,9 +294,13 @@ export default function App() {
     }
   };
 
-  const handleUpdateWorkOrderStatus = async (wo, nextStatus) => {
+  const handleUpdateWorkOrderStatus = async (wo, nextStatus, options = {}) => {
     try {
-      const updated = await erpApi.updateWorkOrderStatus(wo.id, nextStatus);
+      const updated = await erpApi.updateWorkOrderStatus(
+        wo.id,
+        nextStatus,
+        options
+      );
       await fetchAllData({ silent: true });
       if (nextStatus === 'IN_PROGRESS') {
         pushToast(
@@ -271,14 +309,42 @@ export default function App() {
           `${updated.wo_no} iş emri ${updated.machine_code} makinesinde üretime alındı.`
         );
       } else if (nextStatus === 'COMPLETED') {
+        const scrapNote =
+          updated.scrap_qty > 0
+            ? ` (${updated.scrap_qty.toLocaleString('tr-TR')} adet fire kaydedildi)`
+            : '';
+        const qcNote =
+          updated.qc_status === 'PENDING_FINAL_QC'
+            ? ' Final kalite muayenesine alındı; onaylanmadan sevk edilemez.'
+            : ` ${updated.good_qty.toLocaleString('tr-TR')} adet ${updated.item_code} stoğa eklendi.`;
         pushToast(
           'success',
-          'İş Emri Tamamlandı',
-          `${updated.wo_no} tamamlandı. Hammaddeler düşüldü ve ${updated.planned_qty.toLocaleString('tr-TR')} adet ${updated.item_code} stoğa eklendi.`
+          updated.qc_status === 'PENDING_FINAL_QC'
+            ? 'Üretim Tamamlandı (Final Kalitede)'
+            : 'İş Emri Tamamlandı',
+          `${updated.wo_no} tamamlandı${scrapNote}.${qcNote}`
         );
       }
+      return updated;
     } catch (err) {
       pushToast('error', 'Durum Güncellenemedi', extractApiError(err));
+      return null;
+    }
+  };
+
+  const handleReassignWorkOrder = async (woId, targetMachineId) => {
+    try {
+      const updated = await erpApi.reassignWorkOrder(woId, targetMachineId);
+      await fetchAllData({ silent: true });
+      pushToast(
+        'success',
+        'İş Emri Aktarıldı',
+        `${updated.wo_no} başarıyla ${updated.machine_code} makinesine aktarıldı.`
+      );
+      return updated;
+    } catch (err) {
+      pushToast('error', 'Makine Aktarımı Başarısız', extractApiError(err));
+      return null;
     }
   };
 
@@ -298,17 +364,141 @@ export default function App() {
     }
   };
 
-  const handleReceivePurchaseOrder = async (po) => {
+  const handleReceivePurchaseOrder = async (po, requireQc = false) => {
     try {
-      const updated = await erpApi.receivePurchaseOrder(po.id);
+      const updated = await erpApi.receivePurchaseOrder(po.id, requireQc);
       await fetchAllData({ silent: true });
       pushToast(
         'success',
-        'Malzeme Teslim Alındı',
-        `${updated.po_no} teslim alındı. ${updated.quantity.toLocaleString('tr-TR')} ${updated.item_unit} ${updated.item_code} stoğa işlendi.`
+        requireQc ? 'Giriş Kaliteye Alındı' : 'Malzeme Teslim Alındı',
+        requireQc
+          ? `${updated.po_no} giriş kalite muayenesine alındı; onaylanmadan üretimde kullanılamaz.`
+          : `${updated.po_no} teslim alındı. ${updated.quantity.toLocaleString('tr-TR')} ${updated.item_unit} ${updated.item_code} stoğa işlendi.`
       );
     } catch (err) {
       pushToast('error', 'Teslim Alma Hatası', extractApiError(err));
+    }
+  };
+
+  // --- Quality Management (QM) Handlers ---
+  const handleCreateInspection = async (payload) => {
+    try {
+      const ins = await erpApi.createInspection(payload);
+      await fetchAllData({ silent: true });
+      pushToast('success', 'Muayene Oluşturuldu', `${ins.inspection_no} kaydedildi.`);
+      return ins;
+    } catch (err) {
+      pushToast('error', 'Muayene Oluşturulamadı', extractApiError(err));
+      return null;
+    }
+  };
+
+  const handleRecordInspection = async (inspectionId, payload) => {
+    try {
+      const ins = await erpApi.recordInspectionResult(inspectionId, payload);
+      await fetchAllData({ silent: true });
+      pushToast(
+        ins.rejected_qty > 0 ? 'info' : 'success',
+        'Muayene Sonuçlandı',
+        `${ins.inspection_no}: ${ins.approved_qty} onay, ${ins.rejected_qty} karantina/red.`
+      );
+      return ins;
+    } catch (err) {
+      pushToast('error', 'Muayene Kaydedilemedi', extractApiError(err));
+      return null;
+    }
+  };
+
+  const handleUpdateNcrAnalysis = async (ncrId, payload) => {
+    try {
+      const ncr = await erpApi.updateNcrAnalysis(ncrId, payload);
+      await fetchAllData({ silent: true });
+      pushToast('success', '5-Why / CAPA Güncellendi', `${ncr.ncr_no} kaydedildi.`);
+      return ncr;
+    } catch (err) {
+      pushToast('error', 'NCR Güncellenemedi', extractApiError(err));
+      return null;
+    }
+  };
+
+  const handleApplyNcrDisposition = async (ncrId, payload) => {
+    try {
+      const ncr = await erpApi.applyNcrDisposition(ncrId, payload);
+      await fetchAllData({ silent: true });
+      pushToast('success', 'NCR Kararı Uygulandı', `${ncr.ncr_no} işlendi.`);
+      return ncr;
+    } catch (err) {
+      pushToast('error', 'NCR Kararı Başarısız', extractApiError(err));
+      return null;
+    }
+  };
+
+  // --- Plant Maintenance (PM) Handlers ---
+  const handleCreateMaintenanceOrder = async (payload) => {
+    try {
+      const mwo = await erpApi.createMaintenanceOrder(payload);
+      await fetchAllData({ silent: true });
+      pushToast(
+        'info',
+        'Bakım Emri Oluşturuldu',
+        `${mwo.mwo_no} (${mwo.machine_code}) kaydedildi.`
+      );
+      return mwo;
+    } catch (err) {
+      pushToast('error', 'Bakım Emri Oluşturulamadı', extractApiError(err));
+      return null;
+    }
+  };
+
+  const handleStartMaintenanceOrder = async (mwoId) => {
+    try {
+      const mwo = await erpApi.startMaintenanceOrder(mwoId);
+      await fetchAllData({ silent: true });
+      pushToast('info', 'Bakım Başlatıldı', `${mwo.mwo_no} işleme alındı.`);
+    } catch (err) {
+      pushToast('error', 'Bakım Başlatılamadı', extractApiError(err));
+    }
+  };
+
+  const handleCompleteMaintenanceOrder = async (mwoId) => {
+    try {
+      const mwo = await erpApi.completeMaintenanceOrder(mwoId, {});
+      await fetchAllData({ silent: true });
+      pushToast(
+        'success',
+        'Bakım Tamamlandı',
+        `${mwo.mwo_no} kapatıldı (Maliyet: ₺${mwo.maintenance_cost.toLocaleString('tr-TR')}). ${mwo.machine_code} tekrar kullanıma açıldı.`
+      );
+    } catch (err) {
+      pushToast('error', 'Bakım Tamamlanamadı', extractApiError(err));
+    }
+  };
+
+  const handleTriggerSchedule = async (scheduleId) => {
+    try {
+      const mwo = await erpApi.triggerMaintenanceSchedule(scheduleId);
+      await fetchAllData({ silent: true });
+      pushToast(
+        'info',
+        'Periyodik Bakım Başlatıldı',
+        `${mwo.mwo_no} (${mwo.machine_code}) açıldı ve planlı kapasite güncellendi.`
+      );
+    } catch (err) {
+      pushToast('error', 'Periyodik Bakım Hatası', extractApiError(err));
+    }
+  };
+
+  const handleTriggerSimulationEvent = async (eventCode) => {
+    try {
+      const simRes = await erpApi.triggerSimulationEvent(eventCode);
+      await fetchAllData({ silent: true });
+      const active = (simRes.active_crises || []).find((c) => c.code === eventCode);
+      if (active) {
+        setActiveCrisisModal(active);
+      }
+      pushToast('error', 'Simülasyon Olayı Tetiklendi', `${eventCode} aktif edildi.`);
+    } catch (err) {
+      pushToast('error', 'Olay Tetiklenemedi', extractApiError(err));
     }
   };
 
@@ -412,6 +602,7 @@ export default function App() {
                   workOrders={workOrders}
                   onCreateWorkOrder={handleCreateWorkOrder}
                   onUpdateWorkOrderStatus={handleUpdateWorkOrderStatus}
+                  onReassignWorkOrder={handleReassignWorkOrder}
                   onToggleOvertime={handleToggleMachineOvertime}
                 />
               )}
@@ -419,10 +610,44 @@ export default function App() {
                 <PurchasingView
                   items={items}
                   suppliers={suppliers}
+                  supplierQuality={qualityDashboard?.supplier_quality || []}
                   simulation={simulation}
                   purchaseOrders={purchaseOrders}
                   onCreatePurchaseOrder={handleCreatePurchaseOrder}
                   onReceivePurchaseOrder={handleReceivePurchaseOrder}
+                />
+              )}
+              {activeTab === 'quality' && (
+                <QualityView
+                  qualityDashboard={qualityDashboard}
+                  plans={inspectionPlans}
+                  inspections={inspections}
+                  ncrs={ncrs}
+                  items={items}
+                  machines={machines}
+                  suppliers={suppliers}
+                  eventCatalog={eventCatalog}
+                  onCreateInspection={handleCreateInspection}
+                  onRecordInspection={handleRecordInspection}
+                  onUpdateNcrAnalysis={handleUpdateNcrAnalysis}
+                  onApplyNcrDisposition={handleApplyNcrDisposition}
+                  onTriggerEvent={handleTriggerSimulationEvent}
+                />
+              )}
+              {activeTab === 'maintenance' && (
+                <MaintenanceView
+                  maintenanceDashboard={maintenanceDashboard}
+                  maintenanceOrders={maintenanceOrders}
+                  schedules={maintenanceSchedules}
+                  machines={machines}
+                  items={items}
+                  simulation={simulation}
+                  eventCatalog={eventCatalog}
+                  onCreateMaintenanceOrder={handleCreateMaintenanceOrder}
+                  onStartMaintenanceOrder={handleStartMaintenanceOrder}
+                  onCompleteMaintenanceOrder={handleCompleteMaintenanceOrder}
+                  onTriggerSchedule={handleTriggerSchedule}
+                  onTriggerEvent={handleTriggerSimulationEvent}
                 />
               )}
               {activeTab === 'excel' && (

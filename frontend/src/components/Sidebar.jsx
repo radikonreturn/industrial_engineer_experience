@@ -5,6 +5,8 @@ import {
   GitBranch,
   Factory,
   ShoppingCart,
+  ShieldCheck,
+  Wrench,
   FileSpreadsheet,
   BarChart3,
 } from 'lucide-react';
@@ -15,6 +17,8 @@ export const NAV_ITEMS = [
   { id: 'boms', label: 'Ürün Ağacı & Kalıplar', icon: GitBranch },
   { id: 'production', label: 'Üretim & İş Emirleri', icon: Factory },
   { id: 'purchasing', label: 'Satın Alma', icon: ShoppingCart },
+  { id: 'quality', label: 'Kalite Yönetimi', icon: ShieldCheck },
+  { id: 'maintenance', label: 'Bakım Yönetimi', icon: Wrench },
   { id: 'excel', label: 'Excel Planlama', icon: FileSpreadsheet },
   { id: 'scorecard', label: 'Fabrika Karnesi', icon: BarChart3 },
 ];

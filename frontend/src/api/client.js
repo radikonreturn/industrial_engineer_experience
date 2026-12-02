@@ -52,14 +52,26 @@ export const erpApi = {
   getPurchaseOrders: () => api.get('/purchase-orders').then((r) => r.data),
   createPurchaseOrder: (payload) =>
     api.post('/purchase-orders', payload).then((r) => r.data),
-  receivePurchaseOrder: (poId) =>
-    api.post(`/purchase-orders/${poId}/receive`).then((r) => r.data),
+  receivePurchaseOrder: (poId, requireQc = false) =>
+    api
+      .post(`/purchase-orders/${poId}/receive`, null, {
+        params: requireQc ? { require_qc: true } : {},
+      })
+      .then((r) => r.data),
 
   getWorkOrders: () => api.get('/work-orders').then((r) => r.data),
   createWorkOrder: (payload) =>
     api.post('/work-orders', payload).then((r) => r.data),
-  updateWorkOrderStatus: (woId, status) =>
-    api.patch(`/work-orders/${woId}/status`, { status }).then((r) => r.data),
+  updateWorkOrderStatus: (woId, status, options = {}) =>
+    api
+      .patch(`/work-orders/${woId}/status`, { status, ...options })
+      .then((r) => r.data),
+  reassignWorkOrder: (woId, targetMachineId) =>
+    api
+      .post(`/work-orders/${woId}/reassign`, {
+        target_machine_id: targetMachineId,
+      })
+      .then((r) => r.data),
 
   downloadExcelTemplate: () =>
     api.get('/excel/template', { responseType: 'blob' }),
@@ -84,6 +96,57 @@ export const erpApi = {
   finishSimulationWeek: () => api.post('/simulation/finish').then((r) => r.data),
   switchSector: (sector) =>
     api.post('/simulation/switch-sector', { sector }).then((r) => r.data),
+  getEventCatalog: () =>
+    api.get('/simulation/event-catalog').then((r) => r.data),
+  triggerSimulationEvent: (eventCode) =>
+    api
+      .post('/simulation/trigger-event', { event_code: eventCode })
+      .then((r) => r.data),
+
+  // Quality Management (QM)
+  getQualityDashboard: () => api.get('/quality/dashboard').then((r) => r.data),
+  getInspectionPlans: () => api.get('/quality/plans').then((r) => r.data),
+  createInspectionPlan: (payload) =>
+    api.post('/quality/plans', payload).then((r) => r.data),
+  getInspections: (params = {}) =>
+    api.get('/quality/inspections', { params }).then((r) => r.data),
+  createInspection: (payload) =>
+    api.post('/quality/inspections', payload).then((r) => r.data),
+  recordInspectionResult: (inspectionId, payload) =>
+    api
+      .post(`/quality/inspections/${inspectionId}/record`, payload)
+      .then((r) => r.data),
+  getNcrs: () => api.get('/quality/ncrs').then((r) => r.data),
+  updateNcrAnalysis: (ncrId, payload) =>
+    api.patch(`/quality/ncrs/${ncrId}/analysis`, payload).then((r) => r.data),
+  applyNcrDisposition: (ncrId, payload) =>
+    api.post(`/quality/ncrs/${ncrId}/disposition`, payload).then((r) => r.data),
+
+  // Plant Maintenance (PM)
+  getMaintenanceDashboard: () =>
+    api.get('/maintenance/dashboard').then((r) => r.data),
+  getMaintenanceSchedules: () =>
+    api.get('/maintenance/schedules').then((r) => r.data),
+  createMaintenanceSchedule: (payload) =>
+    api.post('/maintenance/schedules', payload).then((r) => r.data),
+  triggerMaintenanceSchedule: (scheduleId) =>
+    api.post(`/maintenance/schedules/${scheduleId}/trigger`).then((r) => r.data),
+  getMaintenanceOrders: () =>
+    api.get('/maintenance/work-orders').then((r) => r.data),
+  createMaintenanceOrder: (payload) =>
+    api.post('/maintenance/work-orders', payload).then((r) => r.data),
+  startMaintenanceOrder: (mwoId) =>
+    api.post(`/maintenance/work-orders/${mwoId}/start`).then((r) => r.data),
+  completeMaintenanceOrder: (mwoId, payload = {}) =>
+    api
+      .post(`/maintenance/work-orders/${mwoId}/complete`, payload)
+      .then((r) => r.data),
+  getAlternativeMachines: (machineId, requiredTonnage) =>
+    api
+      .get(`/maintenance/machines/${machineId}/alternatives`, {
+        params: requiredTonnage ? { required_tonnage: requiredTonnage } : {},
+      })
+      .then((r) => r.data),
 };
 
 export default api;

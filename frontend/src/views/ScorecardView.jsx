@@ -348,6 +348,12 @@ export default function ScorecardView({
                     </dd>
                   </div>
                   <div className="flex items-center justify-between py-2">
+                    <dt className="text-zinc-600">Tesis Bakım Maliyeti (PM)</dt>
+                    <dd className="font-mono text-zinc-800 tabular-nums">
+                      {formatCurrency(report.costs.maintenance_cost || 0)}
+                    </dd>
+                  </div>
+                  <div className="flex items-center justify-between py-2">
                     <dt className="text-zinc-600">Kriz &amp; Ek Müdahale Maliyeti</dt>
                     <dd className="font-mono text-zinc-800 tabular-nums">
                       {formatCurrency(report.costs.crisis_extra_cost)}

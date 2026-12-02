@@ -1,5 +1,7 @@
 """REST endpoints for simulation day progression, crisis resolution, sector switch, and Scorecard."""
 
+from typing import Any
+
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
@@ -7,8 +9,10 @@ from app.database import get_db
 from app.schemas import (
     CrisisResolveRequest,
     SectorSwitchRequest,
+    SimulationEventTriggerRequest,
     SimulationStateRead,
 )
+from services.qm_pm_events import list_qm_pm_event_catalog, trigger_qm_pm_event
 from services.simulation_service import (
     advance_simulation_day,
     finish_simulation_week,
@@ -55,3 +59,19 @@ def switch_sector(
 ) -> SimulationStateRead:
     """Switch sandbox to another registered factory sector and reset data cleanly."""
     return switch_active_sector(db, payload.sector)
+
+
+@router.get("/event-catalog")
+def get_event_catalog() -> list[dict[str, Any]]:
+    """Return the 5 Quality and 5 Maintenance simulation event definitions."""
+    return list_qm_pm_event_catalog()
+
+
+@router.post("/trigger-event", response_model=SimulationStateRead)
+def trigger_event(
+    payload: SimulationEventTriggerRequest,
+    db: Session = Depends(get_db),
+) -> SimulationStateRead:
+    """Trigger a Quality or Maintenance simulation event with real ERP/DB effects."""
+    trigger_qm_pm_event(db, payload.event_code)
+    return get_simulation_state(db)

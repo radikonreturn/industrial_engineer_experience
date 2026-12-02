@@ -1,5 +1,13 @@
 import React, { useMemo, useState } from 'react';
-import { Plus, Play, Check, AlertCircle } from 'lucide-react';
+import {
+  Plus,
+  Play,
+  Check,
+  AlertCircle,
+  ArrowRightLeft,
+  ShieldCheck,
+} from 'lucide-react';
+import { erpApi } from '../api/client';
 import StatusBadge from '../components/StatusBadge';
 import {
   Button,
@@ -79,6 +87,7 @@ export default function ProductionView({
   workOrders,
   onCreateWorkOrder,
   onUpdateWorkOrderStatus,
+  onReassignWorkOrder,
   onToggleOvertime,
 }) {
   const [woFilter, setWoFilter] = useState('ALL');
@@ -89,6 +98,25 @@ export default function ProductionView({
   const [submitting, setSubmitting] = useState(false);
   const [busyWoId, setBusyWoId] = useState(null);
   const [busyMachineId, setBusyMachineId] = useState(null);
+
+  // Complete WO Modal (with Scrap & Final QC Gate)
+  const [completeTargetWo, setCompleteTargetWo] = useState(null);
+  const [completeScrapQty, setCompleteScrapQty] = useState('0');
+  const [completeRequireQc, setCompleteRequireQc] = useState(false);
+
+  // Reassign WO Modal (Alternative Machine Suggestion)
+  const [reassignTargetWo, setReassignTargetWo] = useState(null);
+  const [alternativeMachines, setAlternativeMachines] = useState([]);
+  const [loadingAlternatives, setLoadingAlternatives] = useState(false);
+  const [selectedAltMachineId, setSelectedAltMachineId] = useState('');
+
+  const machineMap = useMemo(() => {
+    const map = {};
+    machines.forEach((m) => {
+      map[m.id] = m;
+    });
+    return map;
+  }, [machines]);
 
   const openModal = () => {
     const defaultBom = boms[0];
@@ -195,10 +223,64 @@ export default function ProductionView({
     }
   };
 
-  const handleStatusChange = async (wo, nextStatus) => {
+  const handleStatusChange = async (wo, nextStatus, options = {}) => {
     setBusyWoId(wo.id);
     try {
-      await onUpdateWorkOrderStatus(wo, nextStatus);
+      return await onUpdateWorkOrderStatus(wo, nextStatus, options);
+    } finally {
+      setBusyWoId(null);
+    }
+  };
+
+  const openCompleteModal = (wo) => {
+    setCompleteTargetWo(wo);
+    setCompleteScrapQty('0');
+    setCompleteRequireQc(false);
+  };
+
+  const handleConfirmComplete = async (e) => {
+    e.preventDefault();
+    if (!completeTargetWo) return;
+    const scrap = Math.max(0, Math.round(Number(completeScrapQty) || 0));
+    const res = await handleStatusChange(completeTargetWo, 'COMPLETED', {
+      scrap_qty: scrap,
+      require_final_qc: completeRequireQc,
+    });
+    if (res) {
+      setCompleteTargetWo(null);
+    }
+  };
+
+  const openReassignModal = async (wo) => {
+    setReassignTargetWo(wo);
+    setAlternativeMachines([]);
+    setSelectedAltMachineId('');
+    setLoadingAlternatives(true);
+    try {
+      const alts = await erpApi.getMachineAlternatives(wo.machine_id);
+      setAlternativeMachines(alts);
+      if (alts.length > 0) {
+        setSelectedAltMachineId(String(alts[0].id));
+      }
+    } catch {
+      setAlternativeMachines([]);
+    } finally {
+      setLoadingAlternatives(false);
+    }
+  };
+
+  const handleConfirmReassign = async (e) => {
+    e.preventDefault();
+    if (!reassignTargetWo || !selectedAltMachineId || !onReassignWorkOrder) return;
+    setBusyWoId(reassignTargetWo.id);
+    try {
+      const res = await onReassignWorkOrder(
+        reassignTargetWo.id,
+        Number(selectedAltMachineId)
+      );
+      if (res) {
+        setReassignTargetWo(null);
+      }
     } finally {
       setBusyWoId(null);
     }
@@ -376,13 +458,25 @@ export default function ProductionView({
               <tbody className="divide-y divide-zinc-100">
                 {filteredWorkOrders.map((wo) => {
                   const isBusy = busyWoId === wo.id;
+                  const woMachine = machineMap[wo.machine_id];
+                  const isMachineDown =
+                    woMachine &&
+                    (woMachine.status === 'BREAKDOWN' ||
+                      woMachine.status === 'MAINTENANCE');
                   return (
                     <tr
                       key={wo.id}
                       className="bg-white transition-colors hover:bg-zinc-50/70"
                     >
                       <td className="px-4 py-2.5 font-mono text-xs font-medium text-zinc-950">
-                        {wo.wo_no}
+                        <div className="flex items-center gap-1.5">
+                          <span>{wo.wo_no}</span>
+                          {wo.is_rework && (
+                            <span className="rounded border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700">
+                              Rework
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="px-4 py-2.5">
                         <span className="font-mono text-xs font-medium text-zinc-900">
@@ -396,11 +490,24 @@ export default function ProductionView({
                         <StatusBadge value={wo.item_type} />
                       </td>
                       <td className="px-4 py-2.5 font-mono text-xs font-medium text-zinc-900">
-                        {wo.machine_code}
+                        <div className="flex items-center gap-1.5">
+                          <span>{wo.machine_code}</span>
+                          {isMachineDown && wo.status !== 'COMPLETED' && (
+                            <StatusBadge value={woMachine.status} />
+                          )}
+                        </div>
                       </td>
                       <td className="px-4 py-2.5 text-right font-medium text-zinc-950 tabular-nums">
-                        {formatNumber(wo.planned_qty, 0)}{' '}
-                        <span className="text-xs font-normal text-zinc-500">adet</span>
+                        <div>
+                          {formatNumber(wo.planned_qty, 0)}{' '}
+                          <span className="text-xs font-normal text-zinc-500">adet</span>
+                        </div>
+                        {wo.scrap_qty > 0 && (
+                          <div className="text-[11px] font-normal text-red-600">
+                            Fire: {formatNumber(wo.scrap_qty, 0)} · Sağlam:{' '}
+                            {formatNumber(wo.good_qty, 0)}
+                          </div>
+                        )}
                       </td>
                       <td className="px-4 py-2.5 text-right font-mono text-xs tabular-nums">
                         <span className="text-zinc-900">
@@ -420,6 +527,23 @@ export default function ProductionView({
                       </td>
                       <td className="px-4 py-2.5 text-right">
                         <div className="inline-flex items-center justify-end gap-1.5">
+                          {wo.status !== 'COMPLETED' && onReassignWorkOrder && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant={isMachineDown ? 'danger' : 'secondary'}
+                              disabled={isBusy}
+                              onClick={() => openReassignModal(wo)}
+                              title="Alternatif uygun makineye aktar"
+                            >
+                              <ArrowRightLeft
+                                strokeWidth={1.75}
+                                className="h-3.5 w-3.5"
+                              />
+                              Aktar
+                            </Button>
+                          )}
+
                           {wo.status === 'PLANNED' && (
                             <Button
                               type="button"
@@ -439,11 +563,19 @@ export default function ProductionView({
                               size="sm"
                               variant="primary"
                               disabled={isBusy}
-                              onClick={() => handleStatusChange(wo, 'COMPLETED')}
+                              onClick={() => openCompleteModal(wo)}
                             >
                               <Check strokeWidth={1.75} className="h-3.5 w-3.5" />
                               Tamamla
                             </Button>
+                          ) : wo.qc_status === 'PENDING_FINAL_QC' ? (
+                            <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-700">
+                              <ShieldCheck
+                                strokeWidth={1.75}
+                                className="h-3.5 w-3.5"
+                              />
+                              Final Kalitede
+                            </span>
                           ) : (
                             <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
                               <Check strokeWidth={1.75} className="h-3.5 w-3.5" />
@@ -700,6 +832,191 @@ export default function ProductionView({
             </Button>
           </div>
         </form>
+      </Modal>
+
+      {/* Complete Work Order Modal (Scrap & Final Quality Gate) */}
+      <Modal
+        isOpen={Boolean(completeTargetWo)}
+        title={
+          completeTargetWo
+            ? `İş Emri Tamamlama · ${completeTargetWo.wo_no}`
+            : 'İş Emri Tamamlama'
+        }
+        subtitle="Üretim firesini kaydedin veya sevkiyat öncesi Final Kalite Muayenesi zorunlu tutun."
+        onClose={() => setCompleteTargetWo(null)}
+        maxWidth="max-w-md"
+      >
+        {completeTargetWo && (
+          <form onSubmit={handleConfirmComplete} className="space-y-4 p-5">
+            <div className="rounded-md border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-xs">
+              <div className="flex justify-between">
+                <span className="text-zinc-500">Ürün</span>
+                <span className="font-mono font-medium text-zinc-950">
+                  {completeTargetWo.item_code} · {completeTargetWo.item_name}
+                </span>
+              </div>
+              <div className="mt-1 flex justify-between">
+                <span className="text-zinc-500">Planlanan Miktar</span>
+                <span className="font-mono font-medium text-zinc-950 tabular-nums">
+                  {formatNumber(completeTargetWo.planned_qty, 0)} adet
+                </span>
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-medium text-zinc-700">
+                Üretim Firesi (adet)
+              </label>
+              <input
+                type="number"
+                min="0"
+                max={completeTargetWo.planned_qty}
+                step="1"
+                value={completeScrapQty}
+                onChange={(e) => setCompleteScrapQty(e.target.value)}
+                className={`${INPUT_CLASS} tabular-nums`}
+              />
+              <p className="mt-1 text-[11px] text-zinc-500 tabular-nums">
+                Sağlam üretim:{' '}
+                <strong className="text-zinc-900">
+                  {formatNumber(
+                    Math.max(
+                      0,
+                      completeTargetWo.planned_qty -
+                        (Number(completeScrapQty) || 0)
+                    ),
+                    0
+                  )}{' '}
+                  adet
+                </strong>{' '}
+                (Fire girilirse otomatik NCR kaydı açılır.)
+              </p>
+            </div>
+
+            {!completeTargetWo.is_rework && (
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-md border border-zinc-200 bg-white px-3.5 py-2.5 text-xs">
+                <input
+                  type="checkbox"
+                  checked={completeRequireQc}
+                  onChange={(e) => setCompleteRequireQc(e.target.checked)}
+                  className="mt-0.5 h-3.5 w-3.5 rounded border-zinc-300 text-zinc-900"
+                />
+                <span>
+                  <span className="font-medium text-zinc-900">
+                    Final Kalite Muayenesine Gönder
+                  </span>
+                  <span className="mt-0.5 block text-[11px] text-zinc-500">
+                    Sağlam ürünler kalite onayına alınır; muayene geçmeden
+                    müşteri sevkiyatı yapılamaz.
+                  </span>
+                </span>
+              </label>
+            )}
+
+            <div className="flex items-center justify-end gap-2 border-t border-zinc-200 pt-4">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setCompleteTargetWo(null)}
+              >
+                Vazgeç
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={busyWoId === completeTargetWo.id}
+              >
+                {busyWoId === completeTargetWo.id
+                  ? 'Kaydediliyor...'
+                  : 'Üretimi Tamamla'}
+              </Button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      {/* Reassign Work Order to Alternative Machine Modal */}
+      <Modal
+        isOpen={Boolean(reassignTargetWo)}
+        title={
+          reassignTargetWo
+            ? `Alternatif Makineye Aktar · ${reassignTargetWo.wo_no}`
+            : 'Alternatif Makineye Aktar'
+        }
+        subtitle="Arıza veya bakım nedeniyle iş emrini uyumlu, müsait bir makineye aktarın."
+        onClose={() => setReassignTargetWo(null)}
+        maxWidth="max-w-md"
+      >
+        {reassignTargetWo && (
+          <form onSubmit={handleConfirmReassign} className="space-y-4 p-5">
+            <div className="rounded-md border border-zinc-200 bg-zinc-50 px-3.5 py-2.5 text-xs">
+              <div className="flex justify-between">
+                <span className="text-zinc-500">Mevcut Makine</span>
+                <span className="font-mono font-semibold text-zinc-950">
+                  {reassignTargetWo.machine_code}
+                </span>
+              </div>
+              <div className="mt-1 flex justify-between">
+                <span className="text-zinc-500">İş Emri Süresi</span>
+                <span className="font-mono text-zinc-900 tabular-nums">
+                  {formatNumber(reassignTargetWo.estimated_hours, 2)} saat
+                </span>
+              </div>
+            </div>
+
+            {loadingAlternatives ? (
+              <p className="py-4 text-center text-xs text-zinc-500">
+                Uyumlu alternatif makineler aranıyor...
+              </p>
+            ) : alternativeMachines.length === 0 ? (
+              <div className="rounded-md border border-red-200 bg-red-50 px-3.5 py-3 text-xs text-red-700">
+                Şu anda uygun tonaj ve boş kapasiteye sahip aktif alternatif
+                makine bulunamadı. Diğer makinelerde fazla mesai açmayı veya
+                bakımı tamamlamayı deneyin.
+              </div>
+            ) : (
+              <div>
+                <label className="mb-1.5 block text-xs font-medium text-zinc-700">
+                  Hedef Alternatif Makine
+                </label>
+                <select
+                  value={selectedAltMachineId}
+                  onChange={(e) => setSelectedAltMachineId(e.target.value)}
+                  required
+                  className={INPUT_CLASS}
+                >
+                  {alternativeMachines.map((alt) => (
+                    <option key={alt.id} value={alt.id}>
+                      {alt.code} – {alt.name} (Boş:{' '}
+                      {formatNumber(alt.available_hours, 1)}s)
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 border-t border-zinc-200 pt-4">
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setReassignTargetWo(null)}
+              >
+                İptal
+              </Button>
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={
+                  !selectedAltMachineId || busyWoId === reassignTargetWo.id
+                }
+              >
+                {busyWoId === reassignTargetWo.id
+                  ? 'Aktarılıyor...'
+                  : 'Makineye Aktar'}
+              </Button>
+            </div>
+          </form>
+        )}
       </Modal>
     </div>
   );

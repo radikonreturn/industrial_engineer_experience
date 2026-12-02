@@ -23,14 +23,29 @@ function formatDateTime(isoString) {
 export default function PurchasingView({
   items,
   suppliers,
+  supplierQuality = [],
   simulation,
   purchaseOrders,
   onCreatePurchaseOrder,
   onReceivePurchaseOrder,
 }) {
   const purchasableItems = useMemo(
-    () => items.filter((i) => i.type === 'RAW_MATERIAL' || i.type === 'PACKAGING'),
+    () =>
+      items.filter(
+        (i) =>
+          i.type === 'RAW_MATERIAL' ||
+          i.type === 'PACKAGING' ||
+          i.type === 'SPARE_PART'
+      ),
     [items]
+  );
+
+  const sqById = useMemo(
+    () =>
+      Object.fromEntries(
+        (supplierQuality || []).map((sq) => [sq.supplier_id, sq])
+      ),
+    [supplierQuality]
   );
 
   const [itemId, setItemId] = useState('');
@@ -93,10 +108,10 @@ export default function PurchasingView({
     }
   };
 
-  const handleReceive = async (po) => {
+  const handleReceive = async (po, requireQc = false) => {
     setReceivingId(po.id);
     try {
-      await onReceivePurchaseOrder(po);
+      await onReceivePurchaseOrder(po, requireQc);
     } finally {
       setReceivingId(null);
     }
@@ -146,14 +161,19 @@ export default function PurchasingView({
                 required
                 className={INPUT_CLASS}
               >
-                {suppliers.map((sup) => (
-                  <option key={sup.id} value={sup.id}>
-                    {sup.name} · {sup.lead_time_days} gün ·{' '}
-                    {sup.price_multiplier > 1
-                      ? `+%${Math.round((sup.price_multiplier - 1) * 100)} fiyat`
-                      : 'Normal fiyat'}
-                  </option>
-                ))}
+                {suppliers.map((sup) => {
+                  const sq = sqById[sup.id];
+                  const qcLabel = sq ? ` · Kalite %${sq.acceptance_pct}` : '';
+                  return (
+                    <option key={sup.id} value={sup.id}>
+                      {sup.name} · {sup.lead_time_days} gün ·{' '}
+                      {sup.price_multiplier > 1
+                        ? `+%${Math.round((sup.price_multiplier - 1) * 100)} fiyat`
+                        : 'Normal fiyat'}
+                      {qcLabel}
+                    </option>
+                  );
+                })}
               </select>
             </div>
 
@@ -301,21 +321,31 @@ export default function PurchasingView({
                     </td>
                     <td className="px-4 py-2.5 text-right">
                       {po.status === 'ORDERED' ? (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="primary"
-                          disabled={receivingId === po.id}
-                          onClick={() => handleReceive(po)}
-                        >
-                          <PackageCheck
-                            strokeWidth={1.75}
-                            className="h-3.5 w-3.5"
-                          />
-                          {receivingId === po.id
-                            ? 'İşleniyor...'
-                            : 'Teslim Al'}
-                        </Button>
+                        <div className="inline-flex items-center gap-1.5">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            disabled={receivingId === po.id}
+                            onClick={() => handleReceive(po, true)}
+                            title="Giriş kalite onayına gönder (onaylanmadan üretimde kullanılamaz)"
+                          >
+                            Kaliteye Al
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="primary"
+                            disabled={receivingId === po.id}
+                            onClick={() => handleReceive(po, false)}
+                          >
+                            <PackageCheck
+                              strokeWidth={1.75}
+                              className="h-3.5 w-3.5"
+                            />
+                            {receivingId === po.id ? 'İşleniyor...' : 'Teslim Al'}
+                          </Button>
+                        </div>
                       ) : (
                         <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700">
                           <Check strokeWidth={1.75} className="h-3.5 w-3.5" />

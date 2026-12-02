@@ -48,8 +48,12 @@ def get_db() -> Generator[Session, None, None]:
 
 
 def ensure_schema_migrations() -> None:
-    """Apply idempotent SQLite column migrations for existing Phase 1-3 databases."""
+    """Apply idempotent SQLite column migrations for existing Phase 1-4 databases."""
     migrations = {
+        "items": [
+            ("pending_qc_stock", "FLOAT DEFAULT 0.0 NOT NULL"),
+            ("quarantine_stock", "FLOAT DEFAULT 0.0 NOT NULL"),
+        ],
         "sales_orders": [
             ("fulfilled_day", "INTEGER"),
         ],
@@ -59,6 +63,11 @@ def ensure_schema_migrations() -> None:
             ("overtime_enabled", "BOOLEAN DEFAULT 0 NOT NULL"),
             ("last_resin", "VARCHAR(50)"),
             ("last_color", "VARCHAR(50)"),
+            ("manufacturer", "VARCHAR(120)"),
+            ("model_no", "VARCHAR(100)"),
+            ("installation_date", "VARCHAR(30)"),
+            ("criticality", "VARCHAR(20) DEFAULT 'MEDIUM' NOT NULL"),
+            ("operating_hours_total", "FLOAT DEFAULT 4000.0 NOT NULL"),
         ],
         "purchase_orders": [
             ("supplier_id", "INTEGER"),
@@ -68,6 +77,11 @@ def ensure_schema_migrations() -> None:
         "work_orders": [
             ("purging_setup_min", "FLOAT DEFAULT 0.0 NOT NULL"),
             ("purging_note", "VARCHAR(255)"),
+            ("good_qty", "INTEGER DEFAULT 0 NOT NULL"),
+            ("scrap_qty", "INTEGER DEFAULT 0 NOT NULL"),
+            ("rework_qty", "INTEGER DEFAULT 0 NOT NULL"),
+            ("is_rework", "BOOLEAN DEFAULT 0 NOT NULL"),
+            ("qc_status", "VARCHAR(30) DEFAULT 'NONE' NOT NULL"),
         ],
         "simulation_state": [
             ("total_days", "INTEGER DEFAULT 10 NOT NULL"),

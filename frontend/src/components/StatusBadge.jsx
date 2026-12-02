@@ -50,6 +50,10 @@ const STATUS_META = {
   },
   MAINTENANCE: {
     label: 'Bakımda',
+    cls: 'text-amber-700 bg-amber-50 border-amber-200/80',
+  },
+  BREAKDOWN: {
+    label: 'Arızalı',
     cls: 'text-red-700 bg-red-50 border-red-200/80',
   },
 
@@ -70,6 +74,43 @@ const STATUS_META = {
     label: 'Ambalaj',
     cls: 'text-zinc-600 bg-zinc-50 border-zinc-200/80',
   },
+  SPARE_PART: {
+    label: 'Yedek Parça',
+    cls: 'text-amber-700 bg-amber-50 border-amber-200/80',
+  },
+
+  // Quality & Maintenance
+  PENDING: { label: 'Bekliyor', cls: 'text-amber-700 bg-amber-50 border-amber-200/80' },
+  PASSED: { label: 'Onaylandı', cls: 'text-emerald-700 bg-emerald-50 border-emerald-200/80' },
+  FAILED: { label: 'Reddedildi', cls: 'text-red-700 bg-red-50 border-red-200/80' },
+  PARTIAL: { label: 'Kısmi Onay', cls: 'text-amber-700 bg-amber-50 border-amber-200/80' },
+  INCOMING: { label: 'Giriş', cls: 'text-zinc-700 bg-zinc-100 border-zinc-200/80' },
+  IN_PROCESS: { label: 'Proses İçi', cls: 'text-blue-700 bg-blue-50 border-blue-200/80' },
+  FINAL: { label: 'Final', cls: 'text-zinc-900 bg-zinc-100 border-zinc-300/80' },
+  IN_REVIEW: { label: 'İncelemede', cls: 'text-blue-700 bg-blue-50 border-blue-200/80' },
+  CLOSED: { label: 'Kapalı', cls: 'text-emerald-700 bg-emerald-50 border-emerald-200/80' },
+  QUARANTINE: { label: 'Karantina', cls: 'text-amber-700 bg-amber-50 border-amber-200/80' },
+  REWORK: { label: 'Yeniden İşleme', cls: 'text-blue-700 bg-blue-50 border-blue-200/80' },
+  SCRAP: { label: 'Hurda', cls: 'text-red-700 bg-red-50 border-red-200/80' },
+  RETURN_TO_SUPPLIER: { label: 'Tedarikçi İade', cls: 'text-amber-700 bg-amber-50 border-amber-200/80' },
+  USE_AS_IS: { label: 'Şartlı Kabul', cls: 'text-zinc-700 bg-zinc-100 border-zinc-200/80' },
+  PREVENTIVE: { label: 'Periyodik', cls: 'text-blue-700 bg-blue-50 border-blue-200/80' },
+  CORRECTIVE: { label: 'Düzeltici', cls: 'text-amber-700 bg-amber-50 border-amber-200/80' },
+  REQUESTED: { label: 'Talep', cls: 'text-zinc-700 bg-zinc-100 border-zinc-200/80' },
+  CANCELLED: { label: 'İptal', cls: 'text-zinc-500 bg-zinc-100 border-zinc-200/80' },
+  CRITICAL: { label: 'Kritik', cls: 'text-red-700 bg-red-50 border-red-200/80' },
+  HIGH: { label: 'Yüksek', cls: 'text-amber-700 bg-amber-50 border-amber-200/80' },
+  MEDIUM: { label: 'Orta', cls: 'text-zinc-700 bg-zinc-100 border-zinc-200/80' },
+  LOW: { label: 'Düşük', cls: 'text-zinc-500 bg-zinc-50 border-zinc-200/80' },
+  QC_RELEASE: { label: 'Kalite Onayı', cls: 'text-emerald-700 bg-emerald-50 border-emerald-200/80' },
+  QC_QUARANTINE: { label: 'Kalite Karantina', cls: 'text-amber-700 bg-amber-50 border-amber-200/80' },
+  QC_SCRAP: { label: 'Kalite Hurda', cls: 'text-red-700 bg-red-50 border-red-200/80' },
+  WO_SCRAP: { label: 'Üretim Firesi', cls: 'text-red-700 bg-red-50 border-red-200/80' },
+  REWORK_RELEASE: { label: 'Rework Çıktısı', cls: 'text-emerald-700 bg-emerald-50 border-emerald-200/80' },
+  PM_SPARE_CONSUMPTION: { label: 'Yedek Parça', cls: 'text-amber-700 bg-amber-50 border-amber-200/80' },
+  PO_QC_HOLD: { label: 'Giriş Kalite Bekleme', cls: 'text-amber-700 bg-amber-50 border-amber-200/80' },
+  WO_QC_HOLD: { label: 'Final Kalite Bekleme', cls: 'text-amber-700 bg-amber-50 border-amber-200/80' },
+  SUPPLIER_RETURN: { label: 'Tedarikçi İadesi', cls: 'text-red-700 bg-red-50 border-red-200/80' },
 
   // Supplier Tiers
   STANDARD: {

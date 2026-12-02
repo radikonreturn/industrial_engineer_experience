@@ -13,13 +13,17 @@ from app.models import (
     CrisisEventType,
     ExcelSubmission,
     ExcelSubmissionStatus,
+    InspectionStatus,
     Item,
     ItemType,
     Machine,
     MachineStatus,
+    MaintenanceStatus,
+    MaintenanceWorkOrder,
     Mold,
     PurchaseOrder,
     PurchaseOrderStatus,
+    QualityInspection,
     SalesOrder,
     SalesOrderStatus,
     SimulationState,
@@ -168,18 +172,31 @@ def compute_factory_scorecard(db: Session, sim: SimulationState) -> FactoryScore
         else 0.0
     )
 
-    # Quality yield from BOM scrap rates of completed work orders
+    # Quality yield from completed WOs scrap + real completed QualityInspection FPY
+    completed_inspections = db.scalars(
+        select(QualityInspection).where(
+            QualityInspection.status != InspectionStatus.PENDING,
+            QualityInspection.inspected_qty > 0,
+        )
+    ).all()
     if completed_wos:
         weighted_yield_sum = 0.0
         total_qty_completed = 0
         for wo in completed_wos:
             rates = scrap_by_parent.get(wo.item_id, [0.03])
             avg_scrap = sum(rates) / len(rates) if rates else 0.03
-            weighted_yield_sum += (1.0 - avg_scrap) * wo.planned_qty
+            actual_wo_scrap = (
+                wo.scrap_qty / wo.planned_qty if wo.planned_qty > 0 and wo.scrap_qty > 0 else avg_scrap
+            )
+            weighted_yield_sum += max(0.0, 1.0 - actual_wo_scrap) * wo.planned_qty
             total_qty_completed += wo.planned_qty
         quality_ratio = (
             weighted_yield_sum / total_qty_completed if total_qty_completed > 0 else 0.96
         )
+    elif completed_inspections:
+        tot_ins = sum(i.inspected_qty for i in completed_inspections)
+        tot_app = sum(i.approved_qty for i in completed_inspections)
+        quality_ratio = (tot_app / tot_ins) if tot_ins > 0 else 0.96
     else:
         quality_ratio = 0.96
 
@@ -196,7 +213,7 @@ def compute_factory_scorecard(db: Session, sim: SimulationState) -> FactoryScore
         required_production_hours=required_production_hours,
     )
 
-    # 3. Cost Breakdown (TL) — respects 1.5x overtime hourly cost multiplier
+    # 3. Cost Breakdown (TL) — integrates real PM Maintenance Work Order costs
     consumption_movements = db.scalars(
         select(StockMovement)
         .options(joinedload(StockMovement.item))
@@ -219,15 +236,27 @@ def compute_factory_scorecard(db: Session, sim: SimulationState) -> FactoryScore
         ),
         2,
     )
+    completed_mwos = db.scalars(
+        select(MaintenanceWorkOrder).where(
+            MaintenanceWorkOrder.status == MaintenanceStatus.COMPLETED
+        )
+    ).all()
+    maintenance_cost = round(sum(m.maintenance_cost for m in completed_mwos), 2)
     crisis_extra_cost = round(sim.extra_costs, 2)
     late_delivery_penalty = round(late_or_unfulfilled_count * LATE_ORDER_PENALTY_TL, 2)
     total_cost = round(
-        material_cost + machine_operating_cost + crisis_extra_cost + late_delivery_penalty, 2
+        material_cost
+        + machine_operating_cost
+        + maintenance_cost
+        + crisis_extra_cost
+        + late_delivery_penalty,
+        2,
     )
 
     costs = CostBreakdown(
         material_consumption_cost=material_cost,
         machine_operating_cost=machine_operating_cost,
+        maintenance_cost=maintenance_cost,
         crisis_extra_cost=crisis_extra_cost,
         late_delivery_penalty=late_delivery_penalty,
         total_cost=total_cost,
@@ -531,6 +560,14 @@ def resolve_crisis_event(
                 ).all()
                 for po in open_pos:
                     po.lead_time_days += delay_days
+
+        elif crisis.event_type in (
+            CrisisEventType.QUALITY_EVENT,
+            CrisisEventType.MAINTENANCE_EVENT,
+        ):
+            from services.qm_pm_events import resolve_qm_pm_crisis
+
+            resolve_qm_pm_crisis(db, sim, crisis, action_key)
 
         crisis.status = CrisisEventStatus.RESOLVED
         crisis.selected_action = chosen["label"]

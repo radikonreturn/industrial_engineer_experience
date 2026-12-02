@@ -6,6 +6,8 @@ const EVENT_TYPE_LABELS = {
   MACHINE_BREAKDOWN: 'Makine Arızası',
   URGENT_ORDER: 'Acil Sipariş',
   SUPPLIER_DELAY: 'Tedarikçi Gecikmesi',
+  QUALITY_EVENT: 'Kalite Olayı',
+  MAINTENANCE_EVENT: 'Bakım Olayı',
 };
 
 function formatCurrency(val) {

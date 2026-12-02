@@ -11,9 +11,18 @@ from app.models import (
     CrisisEventStatus,
     CrisisEventType,
     ExcelSubmissionStatus,
+    InspectionStatus,
+    InspectionType,
     ItemType,
+    MachineCriticality,
     MachineStatus,
     MachineType,
+    MaintenancePriority,
+    MaintenanceStatus,
+    MaintenanceType,
+    NcrDisposition,
+    NcrSeverity,
+    NcrStatus,
     PurchaseOrderStatus,
     SalesOrderStatus,
     SimulationStatus,
@@ -33,6 +42,8 @@ class ItemRead(BaseModel):
     type: ItemType
     unit: str
     current_stock: float
+    pending_qc_stock: float = 0.0
+    quarantine_stock: float = 0.0
     safety_stock: float
     unit_cost: float
     specs: dict[str, Any] | None = None
@@ -102,6 +113,11 @@ class MachineRead(BaseModel):
     effective_hourly_cost: float = 0.0
     last_resin: str | None = None
     last_color: str | None = None
+    manufacturer: str | None = None
+    model_no: str | None = None
+    installation_date: str | None = None
+    criticality: MachineCriticality = MachineCriticality.MEDIUM
+    operating_hours_total: float = 4000.0
     specs: dict[str, Any]
     allocated_hours: float
     available_hours: float
@@ -184,10 +200,18 @@ class WorkOrderStatusUpdate(BaseModel):
     """Request payload for transitioning work order status."""
 
     status: WorkOrderStatus
+    scrap_qty: int = Field(default=0, ge=0)
+    require_final_qc: bool = False
+
+
+class WorkOrderReassignRequest(BaseModel):
+    """Request payload for transferring a work order to an alternative compatible machine."""
+
+    target_machine_id: int
 
 
 class WorkOrderRead(BaseModel):
-    """Serialized work order with item, machine, mold, and sequence purging metadata."""
+    """Serialized work order with item, machine, mold, purging, scrap, and QC metadata."""
 
     id: int
     wo_no: str
@@ -204,6 +228,11 @@ class WorkOrderRead(BaseModel):
     mold_name: str
     mold_required_tonnage: int
     planned_qty: int
+    good_qty: int = 0
+    scrap_qty: int = 0
+    rework_qty: int = 0
+    is_rework: bool = False
+    qc_status: str = "NONE"
     estimated_hours: float
     purging_setup_min: float = 0.0
     purging_note: str | None = None
@@ -376,6 +405,7 @@ class CostBreakdown(BaseModel):
 
     material_consumption_cost: float
     machine_operating_cost: float
+    maintenance_cost: float = 0.0
     crisis_extra_cost: float
     late_delivery_penalty: float
     total_cost: float
@@ -433,3 +463,254 @@ class SimulationStateRead(BaseModel):
     all_crises: list[CrisisEventRead]
     scorecard: FactoryScorecard | None = None
     live_preview: FactoryScorecard | None = None
+
+
+# ==============================================================================
+# QUALITY MANAGEMENT (QM) SCHEMAS
+# ==============================================================================
+
+
+class InspectionPlanCreate(BaseModel):
+    """Request payload for creating a product/stage quality inspection plan."""
+
+    item_id: int
+    inspection_type: InspectionType
+    operation_name: str
+    sample_size: int = Field(default=5, ge=1, le=50)
+    frequency_note: str = "Her parti"
+    parameters_json: list[dict[str, Any]] = []
+
+
+class InspectionPlanRead(BaseModel):
+    """Serialized quality inspection plan."""
+
+    id: int
+    code: str
+    item_id: int
+    item_code: str
+    item_name: str
+    inspection_type: InspectionType
+    operation_name: str
+    sample_size: int
+    frequency_note: str
+    parameters_json: list[dict[str, Any]]
+
+
+class QualityInspectionCreate(BaseModel):
+    """Create a pending quality inspection record."""
+
+    inspection_type: InspectionType
+    item_id: int
+    plan_id: int | None = None
+    work_order_id: int | None = None
+    purchase_order_id: int | None = None
+    machine_id: int | None = None
+    supplier_id: int | None = None
+    lot_qty: float = Field(..., gt=0)
+    sample_size: int = Field(default=5, ge=1, le=100)
+    inspector_name: str = "Kalite Mühendisi"
+    notes: str | None = None
+
+
+class QualityInspectionRecord(BaseModel):
+    """Record measurements and pass/fail decision for a pending quality inspection."""
+
+    inspected_qty: float = Field(..., gt=0)
+    approved_qty: float = Field(..., ge=0)
+    rejected_qty: float = Field(..., ge=0)
+    defect_type: str | None = None
+    measurements_json: list[dict[str, Any]] = []
+    inspector_name: str = "Kalite Mühendisi"
+    notes: str | None = None
+
+
+class QualityInspectionRead(BaseModel):
+    """Serialized quality inspection record."""
+
+    id: int
+    inspection_no: str
+    inspection_type: InspectionType
+    status: InspectionStatus
+    item_id: int
+    item_code: str
+    item_name: str
+    item_unit: str
+    plan_id: int | None = None
+    plan_code: str | None = None
+    work_order_id: int | None = None
+    work_order_no: str | None = None
+    purchase_order_id: int | None = None
+    purchase_order_no: str | None = None
+    machine_id: int | None = None
+    machine_code: str | None = None
+    supplier_id: int | None = None
+    supplier_name: str | None = None
+    lot_qty: float
+    sample_size: int
+    inspected_qty: float
+    approved_qty: float
+    rejected_qty: float
+    defect_type: str | None = None
+    measurements_json: list[dict[str, Any]]
+    inspector_name: str
+    notes: str | None = None
+    inspection_day: int
+    created_at: datetime
+    completed_at: datetime | None = None
+
+
+class NcrAnalysisUpdate(BaseModel):
+    """Update 5-Why root cause analysis and CAPA details on an NCR."""
+
+    five_why_json: list[str] = []
+    capa_action: str | None = None
+    capa_owner: str | None = None
+    capa_status: str | None = None
+
+
+class NcrDispositionRequest(BaseModel):
+    """Execute disposition decision on quarantined NCR stock."""
+
+    disposition: NcrDisposition
+    target_machine_id: int | None = None
+    create_replacement_po: bool = False
+    supplier_id: int | None = None
+    notes: str | None = None
+
+
+class NcrRead(BaseModel):
+    """Serialized Non-Conformance Report with 5-Why & CAPA."""
+
+    id: int
+    ncr_no: str
+    inspection_id: int | None = None
+    item_id: int
+    item_code: str
+    item_name: str
+    item_unit: str
+    work_order_id: int | None = None
+    rework_work_order_id: int | None = None
+    machine_id: int | None = None
+    machine_code: str | None = None
+    supplier_id: int | None = None
+    supplier_name: str | None = None
+    defect_category: str
+    severity: NcrSeverity
+    qty_affected: float
+    disposition: NcrDisposition
+    status: NcrStatus
+    description: str
+    five_why_json: list[str]
+    capa_action: str | None = None
+    capa_owner: str | None = None
+    capa_status: str
+    created_day: int
+    created_at: datetime
+    closed_at: datetime | None = None
+
+
+# ==============================================================================
+# PLANT MAINTENANCE (PM) SCHEMAS
+# ==============================================================================
+
+
+class MaintenanceScheduleCreate(BaseModel):
+    """Create a preventive maintenance schedule for an existing machine."""
+
+    machine_id: int
+    task_name: str
+    interval_days: int = Field(default=5, ge=1, le=30)
+    next_due_day: int = Field(default=3, ge=1, le=30)
+    estimated_duration_hours: float = Field(default=6.0, gt=0)
+    estimated_cost: float = Field(default=2500.0, ge=0)
+    spare_part_item_id: int | None = None
+    spare_part_qty: float = Field(default=0.0, ge=0)
+
+
+class MaintenanceScheduleRead(BaseModel):
+    """Serialized preventive maintenance schedule."""
+
+    id: int
+    code: str
+    machine_id: int
+    machine_code: str
+    machine_name: str
+    task_name: str
+    interval_days: int
+    next_due_day: int
+    estimated_duration_hours: float
+    estimated_cost: float
+    spare_part_item_id: int | None = None
+    spare_part_code: str | None = None
+    spare_part_name: str | None = None
+    spare_part_qty: float
+    is_active: bool
+
+
+class SparePartUsageItem(BaseModel):
+    """Spare part line item to consume during maintenance."""
+
+    item_id: int
+    qty: float = Field(..., gt=0)
+
+
+class MaintenanceWorkOrderCreate(BaseModel):
+    """Create a preventive, corrective, or breakdown maintenance work order."""
+
+    machine_id: int
+    schedule_id: int | None = None
+    maintenance_type: MaintenanceType
+    priority: MaintenancePriority = MaintenancePriority.MEDIUM
+    description: str
+    planned_start_day: int = Field(default=1, ge=1, le=30)
+    planned_end_day: int = Field(default=1, ge=1, le=30)
+    downtime_hours: float = Field(default=4.0, ge=0)
+    labor_hours: float = Field(default=4.0, ge=0)
+    labor_rate: float = Field(default=350.0, ge=0)
+    spare_parts: list[SparePartUsageItem] = []
+    assigned_technician: str = "Bakım Ekibi #1"
+    start_immediately: bool = False
+
+
+class MaintenanceWorkOrderComplete(BaseModel):
+    """Complete a maintenance work order with actual labor and spare parts."""
+
+    labor_hours: float | None = Field(default=None, ge=0)
+    downtime_hours: float | None = Field(default=None, ge=0)
+    spare_parts: list[SparePartUsageItem] | None = None
+    notes: str | None = None
+
+
+class MaintenanceWorkOrderRead(BaseModel):
+    """Serialized maintenance work order."""
+
+    id: int
+    mwo_no: str
+    machine_id: int
+    machine_code: str
+    machine_name: str
+    schedule_id: int | None = None
+    maintenance_type: MaintenanceType
+    priority: MaintenancePriority
+    status: MaintenanceStatus
+    description: str
+    planned_start_day: int
+    planned_end_day: int
+    actual_start_at: datetime | None = None
+    actual_end_at: datetime | None = None
+    downtime_hours: float
+    capacity_deducted_hours: float
+    labor_hours: float
+    labor_rate: float
+    spare_parts_json: list[dict[str, Any]]
+    maintenance_cost: float
+    assigned_technician: str
+    created_day: int
+    created_at: datetime
+    completed_at: datetime | None = None
+
+
+class SimulationEventTriggerRequest(BaseModel):
+    """Request payload to trigger a Quality or Maintenance simulation event."""
+
+    event_code: str

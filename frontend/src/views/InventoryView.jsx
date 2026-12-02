@@ -9,6 +9,7 @@ const FILTER_OPTIONS = [
   { id: 'SEMI_FINISHED', label: 'Yarı Mamul' },
   { id: 'FINISHED_GOOD', label: 'Mamul' },
   { id: 'PACKAGING', label: 'Ambalaj' },
+  { id: 'SPARE_PART', label: 'Yedek Parça' },
 ];
 
 const COLOR_LABELS = {
@@ -188,6 +189,20 @@ export default function InventoryView({ items }) {
                           {formatNumber(item.current_stock, 2)}
                         </span>{' '}
                         <span className="text-xs text-zinc-500">{item.unit}</span>
+                        {(item.pending_qc_stock > 0 || item.quarantine_stock > 0) && (
+                          <div className="mt-0.5 font-mono text-[10px]">
+                            {item.pending_qc_stock > 0 && (
+                              <span className="text-amber-700">
+                                Onay: {formatNumber(item.pending_qc_stock, 0)}
+                              </span>
+                            )}
+                            {item.quarantine_stock > 0 && (
+                              <span className="ml-1.5 text-red-700">
+                                Karantina: {formatNumber(item.quarantine_stock, 0)}
+                              </span>
+                            )}
+                          </div>
+                        )}
                       </td>
                       <td className="px-4 py-2.5 text-right text-zinc-600 tabular-nums">
                         {formatNumber(item.safety_stock, 2)}{' '}

@@ -1,6 +1,6 @@
 """Sales order fulfillment and purchase order management endpoints."""
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload
 
@@ -59,6 +59,13 @@ def create_po(
 
 
 @router.post("/purchase-orders/{po_id}/receive", response_model=PurchaseOrderRead)
-def receive_po(po_id: int, db: Session = Depends(get_db)) -> PurchaseOrderRead:
-    """Mark an ordered PO as received and increment inventory stock."""
-    return receive_purchase_order(db, po_id)
+def receive_po(
+    po_id: int,
+    require_qc: bool = Query(
+        default=False,
+        description="If true, route delivered lot into pending QC hold for incoming inspection.",
+    ),
+    db: Session = Depends(get_db),
+) -> PurchaseOrderRead:
+    """Mark an ordered PO as received; either release directly or route to incoming QC."""
+    return receive_purchase_order(db, po_id, require_qc=require_qc)

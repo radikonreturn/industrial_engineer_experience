@@ -33,6 +33,7 @@ class ItemType(str, enum.Enum):
     SEMI_FINISHED = "SEMI_FINISHED"
     FINISHED_GOOD = "FINISHED_GOOD"
     PACKAGING = "PACKAGING"
+    SPARE_PART = "SPARE_PART"
 
 
 class MachineType(str, enum.Enum):
@@ -55,6 +56,87 @@ class MachineStatus(str, enum.Enum):
     IDLE = "IDLE"
     RUNNING = "RUNNING"
     MAINTENANCE = "MAINTENANCE"
+    BREAKDOWN = "BREAKDOWN"
+
+
+class MachineCriticality(str, enum.Enum):
+    """Equipment criticality ranking for maintenance prioritization."""
+
+    LOW = "LOW"
+    MEDIUM = "MEDIUM"
+    HIGH = "HIGH"
+    CRITICAL = "CRITICAL"
+
+
+class InspectionType(str, enum.Enum):
+    """Quality inspection stage."""
+
+    INCOMING = "INCOMING"
+    IN_PROCESS = "IN_PROCESS"
+    FINAL = "FINAL"
+
+
+class InspectionStatus(str, enum.Enum):
+    """Inspection decision outcome."""
+
+    PENDING = "PENDING"
+    PASSED = "PASSED"
+    FAILED = "FAILED"
+    PARTIAL = "PARTIAL"
+
+
+class NcrSeverity(str, enum.Enum):
+    """Non-conformance report severity level."""
+
+    LOW = "LOW"
+    MEDIUM = "MEDIUM"
+    HIGH = "HIGH"
+    CRITICAL = "CRITICAL"
+
+
+class NcrDisposition(str, enum.Enum):
+    """Disposition decision for non-conforming stock."""
+
+    QUARANTINE = "QUARANTINE"
+    REWORK = "REWORK"
+    SCRAP = "SCRAP"
+    RETURN_TO_SUPPLIER = "RETURN_TO_SUPPLIER"
+    USE_AS_IS = "USE_AS_IS"
+
+
+class NcrStatus(str, enum.Enum):
+    """Lifecycle status of an NCR."""
+
+    OPEN = "OPEN"
+    IN_REVIEW = "IN_REVIEW"
+    CLOSED = "CLOSED"
+
+
+class MaintenanceType(str, enum.Enum):
+    """Plant maintenance order classification."""
+
+    PREVENTIVE = "PREVENTIVE"
+    CORRECTIVE = "CORRECTIVE"
+    BREAKDOWN = "BREAKDOWN"
+
+
+class MaintenancePriority(str, enum.Enum):
+    """Maintenance urgency tier."""
+
+    LOW = "LOW"
+    MEDIUM = "MEDIUM"
+    HIGH = "HIGH"
+    CRITICAL = "CRITICAL"
+
+
+class MaintenanceStatus(str, enum.Enum):
+    """Lifecycle status of a maintenance work order."""
+
+    REQUESTED = "REQUESTED"
+    PLANNED = "PLANNED"
+    IN_PROGRESS = "IN_PROGRESS"
+    COMPLETED = "COMPLETED"
+    CANCELLED = "CANCELLED"
 
 
 class SalesOrderStatus(str, enum.Enum):
@@ -100,6 +182,8 @@ class CrisisEventType(str, enum.Enum):
     MACHINE_BREAKDOWN = "MACHINE_BREAKDOWN"
     URGENT_ORDER = "URGENT_ORDER"
     SUPPLIER_DELAY = "SUPPLIER_DELAY"
+    QUALITY_EVENT = "QUALITY_EVENT"
+    MAINTENANCE_EVENT = "MAINTENANCE_EVENT"
 
 
 class CrisisEventStatus(str, enum.Enum):
@@ -121,6 +205,8 @@ class Item(Base):
     type: Mapped[ItemType] = mapped_column(SqlEnum(ItemType), nullable=False, index=True)
     unit: Mapped[str] = mapped_column(String(20), nullable=False)
     current_stock: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    pending_qc_stock: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    quarantine_stock: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     safety_stock: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     unit_cost: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     specs: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
@@ -178,6 +264,13 @@ class Machine(Base):
     overtime_enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     last_resin: Mapped[str | None] = mapped_column(String(50), nullable=True)
     last_color: Mapped[str | None] = mapped_column(String(50), nullable=True)
+    manufacturer: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    model_no: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    installation_date: Mapped[str | None] = mapped_column(String(30), nullable=True)
+    criticality: Mapped[MachineCriticality] = mapped_column(
+        SqlEnum(MachineCriticality), nullable=False, default=MachineCriticality.MEDIUM
+    )
+    operating_hours_total: Mapped[float] = mapped_column(Float, nullable=False, default=4000.0)
     specs: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
 
     work_orders: Mapped[list[WorkOrder]] = relationship("WorkOrder", back_populates="machine")
@@ -282,6 +375,11 @@ class WorkOrder(Base):
         Integer, ForeignKey("molds.id", ondelete="RESTRICT"), nullable=False, index=True
     )
     planned_qty: Mapped[int] = mapped_column(Integer, nullable=False)
+    good_qty: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    scrap_qty: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    rework_qty: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    is_rework: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    qc_status: Mapped[str] = mapped_column(String(30), nullable=False, default="NONE")
     estimated_hours: Mapped[float] = mapped_column(Float, nullable=False)
     purging_setup_min: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
     purging_note: Mapped[str | None] = mapped_column(String(255), nullable=True)
@@ -377,3 +475,219 @@ class CrisisEvent(Base):
     )
     payload_json: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
     selected_action: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
+
+# ==============================================================================
+# QUALITY MANAGEMENT (QM) MODELS
+# ==============================================================================
+
+
+class QualityInspectionPlan(Base):
+    """Product- and stage-specific inspection plan with measurable tolerances."""
+
+    __tablename__ = "quality_inspection_plans"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    code: Mapped[str] = mapped_column(String(50), unique=True, nullable=False, index=True)
+    item_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("items.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    inspection_type: Mapped[InspectionType] = mapped_column(
+        SqlEnum(InspectionType), nullable=False, index=True
+    )
+    operation_name: Mapped[str] = mapped_column(String(150), nullable=False)
+    sample_size: Mapped[int] = mapped_column(Integer, nullable=False, default=5)
+    frequency_note: Mapped[str] = mapped_column(String(150), nullable=False, default="Her parti")
+    parameters_json: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSON, nullable=False, default=list
+    )
+
+    item: Mapped[Item] = relationship("Item")
+
+
+class QualityInspection(Base):
+    """Incoming, in-process, or final quality inspection record with measurements."""
+
+    __tablename__ = "quality_inspections"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    inspection_no: Mapped[str] = mapped_column(
+        String(50), unique=True, nullable=False, index=True
+    )
+    inspection_type: Mapped[InspectionType] = mapped_column(
+        SqlEnum(InspectionType), nullable=False, index=True
+    )
+    status: Mapped[InspectionStatus] = mapped_column(
+        SqlEnum(InspectionStatus), nullable=False, default=InspectionStatus.PENDING, index=True
+    )
+    item_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("items.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    plan_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("quality_inspection_plans.id", ondelete="SET NULL"), nullable=True
+    )
+    work_order_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("work_orders.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    purchase_order_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("purchase_orders.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    machine_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("machines.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    supplier_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("suppliers.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    lot_qty: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    sample_size: Mapped[int] = mapped_column(Integer, nullable=False, default=5)
+    inspected_qty: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    approved_qty: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    rejected_qty: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    defect_type: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    measurements_json: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSON, nullable=False, default=list
+    )
+    inspector_name: Mapped[str] = mapped_column(String(100), nullable=False, default="Kalite Mühendisi")
+    notes: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    inspection_day: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    item: Mapped[Item] = relationship("Item")
+    plan: Mapped[QualityInspectionPlan | None] = relationship("QualityInspectionPlan")
+    work_order: Mapped[WorkOrder | None] = relationship("WorkOrder")
+    purchase_order: Mapped[PurchaseOrder | None] = relationship("PurchaseOrder")
+    machine: Mapped[Machine | None] = relationship("Machine")
+    supplier: Mapped[Supplier | None] = relationship("Supplier")
+
+
+class NonConformanceReport(Base):
+    """NCR with disposition, 5 Why root cause analysis, and CAPA tracking."""
+
+    __tablename__ = "non_conformance_reports"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    ncr_no: Mapped[str] = mapped_column(String(50), unique=True, nullable=False, index=True)
+    inspection_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("quality_inspections.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    item_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("items.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    work_order_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("work_orders.id", ondelete="SET NULL"), nullable=True
+    )
+    machine_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("machines.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    supplier_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("suppliers.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    rework_work_order_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("work_orders.id", ondelete="SET NULL"), nullable=True
+    )
+    defect_category: Mapped[str] = mapped_column(String(120), nullable=False, index=True)
+    severity: Mapped[NcrSeverity] = mapped_column(
+        SqlEnum(NcrSeverity), nullable=False, default=NcrSeverity.MEDIUM
+    )
+    qty_affected: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    disposition: Mapped[NcrDisposition] = mapped_column(
+        SqlEnum(NcrDisposition), nullable=False, default=NcrDisposition.QUARANTINE
+    )
+    status: Mapped[NcrStatus] = mapped_column(
+        SqlEnum(NcrStatus), nullable=False, default=NcrStatus.OPEN, index=True
+    )
+    description: Mapped[str] = mapped_column(String(600), nullable=False, default="")
+    five_why_json: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    capa_action: Mapped[str | None] = mapped_column(String(600), nullable=True)
+    capa_owner: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    capa_status: Mapped[str] = mapped_column(String(30), nullable=False, default="OPEN")
+    created_day: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now
+    )
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    item: Mapped[Item] = relationship("Item")
+    machine: Mapped[Machine | None] = relationship("Machine")
+    supplier: Mapped[Supplier | None] = relationship("Supplier")
+
+
+# ==============================================================================
+# PLANT MAINTENANCE (PM) MODELS
+# ==============================================================================
+
+
+class MaintenanceSchedule(Base):
+    """Preventive maintenance schedule tied to an existing machine."""
+
+    __tablename__ = "maintenance_schedules"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    code: Mapped[str] = mapped_column(String(50), unique=True, nullable=False, index=True)
+    machine_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("machines.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    task_name: Mapped[str] = mapped_column(String(200), nullable=False)
+    interval_days: Mapped[int] = mapped_column(Integer, nullable=False, default=5)
+    next_due_day: Mapped[int] = mapped_column(Integer, nullable=False, default=4)
+    estimated_duration_hours: Mapped[float] = mapped_column(Float, nullable=False, default=6.0)
+    estimated_cost: Mapped[float] = mapped_column(Float, nullable=False, default=2500.0)
+    spare_part_item_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("items.id", ondelete="SET NULL"), nullable=True
+    )
+    spare_part_qty: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+
+    machine: Mapped[Machine] = relationship("Machine")
+    spare_part: Mapped[Item | None] = relationship("Item")
+
+
+class MaintenanceWorkOrder(Base):
+    """Preventive, corrective, or breakdown maintenance work order."""
+
+    __tablename__ = "maintenance_work_orders"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    mwo_no: Mapped[str] = mapped_column(String(50), unique=True, nullable=False, index=True)
+    machine_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("machines.id", ondelete="RESTRICT"), nullable=False, index=True
+    )
+    schedule_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("maintenance_schedules.id", ondelete="SET NULL"), nullable=True
+    )
+    maintenance_type: Mapped[MaintenanceType] = mapped_column(
+        SqlEnum(MaintenanceType), nullable=False, index=True
+    )
+    priority: Mapped[MaintenancePriority] = mapped_column(
+        SqlEnum(MaintenancePriority), nullable=False, default=MaintenancePriority.MEDIUM
+    )
+    status: Mapped[MaintenanceStatus] = mapped_column(
+        SqlEnum(MaintenanceStatus), nullable=False, default=MaintenanceStatus.PLANNED, index=True
+    )
+    description: Mapped[str] = mapped_column(String(600), nullable=False)
+    planned_start_day: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    planned_end_day: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    actual_start_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    actual_end_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    downtime_hours: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    capacity_deducted_hours: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    labor_hours: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    labor_rate: Mapped[float] = mapped_column(Float, nullable=False, default=350.0)
+    spare_parts_json: Mapped[list[dict[str, Any]]] = mapped_column(
+        JSON, nullable=False, default=list
+    )
+    maintenance_cost: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    assigned_technician: Mapped[str] = mapped_column(
+        String(100), nullable=False, default="Bakım Ekibi #1"
+    )
+    created_day: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    machine: Mapped[Machine] = relationship("Machine")
+    schedule: Mapped[MaintenanceSchedule | None] = relationship("MaintenanceSchedule")

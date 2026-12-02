@@ -7,7 +7,16 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.database import Base, SessionLocal, engine, ensure_schema_migrations
-from app.routers import dashboard, excel, inventory, orders, production, simulation
+from app.routers import (
+    dashboard,
+    excel,
+    inventory,
+    maintenance,
+    orders,
+    production,
+    quality,
+    simulation,
+)
 from app.seed import SCENARIO_LABEL, seed_if_empty
 
 
@@ -48,6 +57,8 @@ app.include_router(orders.router, prefix="/api")
 app.include_router(production.router, prefix="/api")
 app.include_router(excel.router, prefix="/api/excel")
 app.include_router(simulation.router, prefix="/api/simulation")
+app.include_router(quality.router, prefix="/api/quality")
+app.include_router(maintenance.router, prefix="/api/maintenance")
 
 
 @app.get("/api/health", tags=["Health"])
