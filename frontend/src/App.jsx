@@ -1,10 +1,28 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { erpApi, extractApiError } from './api/client';
+import {
+  DEFAULT_INDUSTRY_ID,
+  getIndustryById,
+  INDUSTRIES,
+} from './config/industries';
+import {
+  buildFactoryRoute,
+  navigateTo,
+  parseRoute,
+  ROUTE_CHANGE_EVENT,
+} from './utils/router';
+import {
+  loadUserSession,
+  saveUserSession,
+  updateSessionIndustry,
+} from './utils/session';
 import Sidebar, { NAV_ITEMS } from './components/Sidebar';
 import Header from './components/Header';
 import ConfirmModal from './components/ConfirmModal';
 import CrisisModal from './components/CrisisModal';
 import ToastContainer from './components/ToastContainer';
+import EntryScreen from './views/EntryScreen';
+import TextileWorkspace from './views/TextileWorkspace';
 import DashboardView from './views/DashboardView';
 import InventoryView from './views/InventoryView';
 import BomMoldsView from './views/BomMoldsView';
@@ -15,7 +33,7 @@ import MaintenanceView from './views/MaintenanceView';
 import ExcelPlanningView from './views/ExcelPlanningView';
 import ScorecardView from './views/ScorecardView';
 
-export default function App() {
+function PlasticFactoryWorkspace({ username, onReturnToEntry }) {
   const [activeTab, setActiveTab] = useState('dashboard');
   const [dashboard, setDashboard] = useState(null);
   const [items, setItems] = useState([]);
@@ -555,6 +573,8 @@ export default function App() {
         onSelectTab={setActiveTab}
         sectorName={simulation?.sector_name}
         maxDays={simulation?.max_days}
+        username={username}
+        onReturnToEntry={onReturnToEntry}
       />
 
       <div className="pl-60">
@@ -694,5 +714,114 @@ export default function App() {
 
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </div>
+  );
+}
+
+export default function App() {
+  const [route, setRoute] = useState(() => parseRoute(window.location.pathname));
+  const [userSession, setUserSession] = useState(() => loadUserSession());
+  const [isEntering, setIsEntering] = useState(false);
+
+  // Synchronize React route state with browser history (pushState + back/forward)
+  useEffect(() => {
+    const syncRoute = () => {
+      const nextRoute = parseRoute(window.location.pathname);
+      setRoute(nextRoute);
+      if (nextRoute.view === 'factory' && nextRoute.industryId) {
+        const current = loadUserSession();
+        if (current && current.selectedIndustry !== nextRoute.industryId) {
+          setUserSession(updateSessionIndustry(nextRoute.industryId));
+        }
+      }
+    };
+
+    window.addEventListener('popstate', syncRoute);
+    window.addEventListener(ROUTE_CHANGE_EVENT, syncRoute);
+    return () => {
+      window.removeEventListener('popstate', syncRoute);
+      window.removeEventListener(ROUTE_CHANGE_EVENT, syncRoute);
+    };
+  }, []);
+
+  const handleEnterFactory = async ({ username, industryId }) => {
+    setIsEntering(true);
+    try {
+      const saved = saveUserSession({
+        username,
+        selectedIndustry: industryId,
+      });
+      setUserSession(saved);
+
+      if (industryId === 'plastic') {
+        // Preserve persistent Plastic simulation data; only align backend sector if currently non-plastic
+        try {
+          const simState = await erpApi.getSimulationState();
+          if (simState?.active_sector && simState.active_sector !== 'plastic_injection') {
+            await erpApi.switchSector('plastic_injection');
+          }
+        } catch {
+          // Allow Plastic workspace to display its own connection feedback if backend is offline
+        }
+      } else if (industryId === 'textile') {
+        try {
+          await erpApi.getIndustryDetail('textile');
+        } catch {
+          // TextileWorkspace handles offline fallback gracefully
+        }
+      }
+
+      navigateTo(buildFactoryRoute(industryId));
+    } finally {
+      setIsEntering(false);
+    }
+  };
+
+  const handleReturnToEntry = () => {
+    navigateTo('/');
+  };
+
+  const handleSwitchToPlastic = () => {
+    if (!userSession?.username) {
+      navigateTo('/');
+      return;
+    }
+    const updated = updateSessionIndustry('plastic');
+    setUserSession(updated);
+    navigateTo(buildFactoryRoute('plastic'));
+  };
+
+  // Entry screen: shown at '/' or whenever no active username session exists
+  if (route.view === 'entry' || !userSession?.username) {
+    return (
+      <EntryScreen
+        initialUsername={userSession?.username || ''}
+        initialIndustry={
+          route.industryId || userSession?.selectedIndustry || DEFAULT_INDUSTRY_ID
+        }
+        industries={INDUSTRIES}
+        isEntering={isEntering}
+        onEnterFactory={handleEnterFactory}
+      />
+    );
+  }
+
+  const activeIndustry = getIndustryById(route.industryId);
+
+  if (activeIndustry?.engineMode === 'textile_workspace') {
+    return (
+      <TextileWorkspace
+        username={userSession.username}
+        onReturnToEntry={handleReturnToEntry}
+        onSwitchToPlastic={handleSwitchToPlastic}
+      />
+    );
+  }
+
+  // Default & '/factory/plastic': Existing Plastic Injection Mini-ERP simulation
+  return (
+    <PlasticFactoryWorkspace
+      username={userSession.username}
+      onReturnToEntry={handleReturnToEntry}
+    />
   );
 }

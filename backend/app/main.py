@@ -10,6 +10,7 @@ from app.database import Base, SessionLocal, engine, ensure_schema_migrations
 from app.routers import (
     dashboard,
     excel,
+    industries,
     inventory,
     maintenance,
     orders,
@@ -59,6 +60,7 @@ app.include_router(excel.router, prefix="/api/excel")
 app.include_router(simulation.router, prefix="/api/simulation")
 app.include_router(quality.router, prefix="/api/quality")
 app.include_router(maintenance.router, prefix="/api/maintenance")
+app.include_router(industries.router, prefix="/api/industries")
 
 
 @app.get("/api/health", tags=["Health"])

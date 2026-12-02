@@ -9,6 +9,8 @@ import {
   Wrench,
   FileSpreadsheet,
   BarChart3,
+  ArrowLeftRight,
+  User,
 } from 'lucide-react';
 
 export const NAV_ITEMS = [
@@ -23,7 +25,14 @@ export const NAV_ITEMS = [
   { id: 'scorecard', label: 'Fabrika Karnesi', icon: BarChart3 },
 ];
 
-export default function Sidebar({ activeTab, onSelectTab, sectorName, maxDays }) {
+export default function Sidebar({
+  activeTab,
+  onSelectTab,
+  sectorName,
+  maxDays,
+  username,
+  onReturnToEntry,
+}) {
   return (
     <aside className="fixed inset-y-0 left-0 z-30 flex w-60 flex-col border-r border-zinc-200 bg-white">
       {/* Text-only brand header */}
@@ -67,8 +76,32 @@ export default function Sidebar({ activeTab, onSelectTab, sectorName, maxDays })
         })}
       </nav>
 
-      {/* Subtle operational spec footer */}
-      <div className="border-t border-zinc-200 px-5 py-3">
+      {/* User session & industry switch footer */}
+      <div className="border-t border-zinc-200 px-4 py-3">
+        {username && (
+          <div className="mb-2.5 flex items-center justify-between gap-2 rounded-md border border-zinc-200 bg-zinc-50 px-2.5 py-1.5">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <User strokeWidth={1.75} className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+              <span
+                className="truncate text-xs font-medium text-zinc-800"
+                title={username}
+              >
+                {username}
+              </span>
+            </div>
+            {onReturnToEntry && (
+              <button
+                type="button"
+                onClick={onReturnToEntry}
+                title="Return to industry selection"
+                className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-medium text-zinc-600 transition-colors hover:bg-zinc-200/70 hover:text-zinc-950"
+              >
+                <ArrowLeftRight strokeWidth={1.75} className="h-3 w-3" />
+                <span>Switch</span>
+              </button>
+            )}
+          </div>
+        )}
         <p className="truncate text-[11px] font-medium text-zinc-700">
           {sectorName || 'Plastik Enjeksiyon'}
         </p>

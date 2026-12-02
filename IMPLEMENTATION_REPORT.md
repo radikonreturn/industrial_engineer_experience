@@ -186,3 +186,100 @@ Executed via `npm run build` in `frontend/`:
 - **Seeded Baseline Historical QM/PM Data:** On sandbox reset, `backend/sectors/qm_pm_defaults.py` seeds realistic baseline completed inspections and historical maintenance records alongside open plans/schedules so SPC control limits (`X-bar/R`, `P-Chart`), Pareto bars, Supplier Quality, and `MTBF`/`MTTR` render meaningful calculated statistics immediately from Day 1 without hardcoded frontend numbers.
 - **Single-User SQLite Sandbox:** Matches the existing architecture (`virtual_factory.db` resettable single-user sandbox) without multi-tenant RBAC/authentication.
 - **Live Browser Screenshot Verification:** Chrome DevTools remote debugging was unavailable in the local test environment, so frontend integrity was verified via `vite build`, strict design-system grep audit, and end-to-end backend API tests.
+
+
+---
+
+# Implementation Report: User Entry Screen & Multi-Sector Textile Integration
+
+## 1. Overview
+
+Added a lightweight **User Entry Screen** (`FACTORY SIMULATOR — INDUSTRIAL ENGINEERING EXPERIENCE`) in front of the factory simulation and established an extensible multi-sector **Industry Registry** supporting both **Plastic** (`/factory/plastic`) and **Textile** (`/factory/textile`) without duplicating ERP modules, introducing unnecessary dependencies, or losing persistent simulation data when switching industries.
+
+---
+
+## 2. New Entry Screen Components
+
+- **`frontend/src/views/EntryScreen.jsx`** — Clean industrial ERP entry screen rendered at `/`, strictly containing only:
+  1. **Username** text input (`label: "Username"`, `placeholder: "Enter your username"`, required, trims leading/trailing whitespace, accessible inline validation via `role="alert"` and `aria-invalid`).
+  2. **Industry Selection** visual cards rendered dynamically from the extensible registry (`Plastic` and `Textile`, both actively selectable with clear selected border/ring and check-badge feedback).
+  3. **Enter Factory** button with inline loading indicator (`Entering Factory...`).
+  - Uses exact requested copy (`FACTORY SIMULATOR`, `INDUSTRIAL ENGINEERING EXPERIENCE`, `Choose your factory. Start managing production.`) and strictly omits password, email, registration, and unnecessary onboarding elements.
+- **`frontend/src/components/IndustryVisual.jsx`** — Crisp monochrome industrial vector schematics rendered on each industry card (`plastic`: hydraulic injection molding press & hopper; `textile`: weaving loom, warp beam & take-up fabric roll; plus a generic industrial schematic fallback for future sectors).
+- **`frontend/src/views/TextileWorkspace.jsx`** — Dedicated Textile sector environment mounted at `/factory/textile`, displaying live Textile configuration loaded from `GET /api/industries/textile` (5 production stages, 5 equipment archetypes, target Textile KPIs, shared ERP core connections, and `TextileEngineAdapter` integration points) with one-click industry switching (`Plastic Factory` / `Switch Industry`).
+
+---
+
+## 3. Routing Changes
+
+- **`frontend/src/utils/router.js`** — Zero-dependency HTML5 History API SPA router (`parseRoute`, `buildFactoryRoute`, `navigateTo`, `ROUTE_CHANGE_EVENT`) supporting browser Back/Forward (`popstate`) and clean URL paths:
+  - `/` → Entry Screen (`EntryScreen.jsx`)
+  - `/factory/plastic` → Existing Plastic Injection Mini-ERP simulation (`PlasticFactoryWorkspace` in `App.jsx`)
+  - `/factory/textile` → Textile sector environment (`TextileWorkspace.jsx`)
+  - `/factory/:industryId` → Extensible route resolution via the frontend Industry Registry (`getIndustryById`)
+  - Direct visits to `/factory/:industryId` without an active username in session render `EntryScreen` with that industry pre-selected so the user enters a username first; unknown paths safely fall back to `/`.
+- **`frontend/src/App.jsx`** — Refactored the top-level `App` shell to manage routing and user session while preserving the entire existing ERP application intact inside `PlasticFactoryWorkspace` (zero ERP duplication).
+- **`frontend/src/components/Sidebar.jsx`** — Added active username indicator and a compact `Switch` button in the sidebar footer to return to `/` and switch industries anytime.
+
+---
+
+## 4. Session Implementation
+
+- **`frontend/src/utils/session.js`** — Lightweight client-side user session backed by `localStorage` (`factory_simulator_user_session`) with no password or external authentication provider:
+  - Stores `{ username, selectedIndustry, createdAt, updatedAt }`.
+  - Exports `validateUsername`, `loadUserSession`, `saveUserSession`, `updateSessionIndustry`, and `clearUserSession`.
+  - Preserves original `createdAt` when switching industries and pre-fills the Entry Screen when returning to `/`.
+
+---
+
+## 5. Multi-Sector Industry Registry
+
+- **Frontend Registry (`frontend/src/config/industries.js`):** Defines `INDUSTRIES` (`plastic`, `textile`), `DEFAULT_INDUSTRY_ID`, `getIndustryById`, and `isValidIndustryId`. Adding a future industry requires only adding a registry entry without rewriting `EntryScreen.jsx`.
+- **Backend Registry (`backend/sectors/industries.py` & `backend/app/routers/industries.py`):** Registered at `/api/industries` in `backend/app/main.py`:
+  - `GET /api/industries` — Lists all selectable industries (`plastic`, `textile`) with routes, engine status, and metadata.
+  - `GET /api/industries/{industry_id}` — Returns detailed sector configuration & engine integration metadata (HTTP 404 for unknown industries).
+- **Frontend API Client (`frontend/src/api/client.js`):** Added `erpApi.getIndustries()` and `erpApi.getIndustryDetail(industryId)`.
+
+---
+
+## 6. Plastic & Textile Integration Status
+
+### Plastic Integration (`plastic` -> `/factory/plastic`)
+- Connected directly to the existing `plastic_injection` backend sector and full 9-module Mini-ERP (`Dashboard`, `Inventory`, `BOM & Molds`, `Production & Work Orders`, `Purchasing`, `Quality Management`, `Plant Maintenance`, `Excel Planning`, `Factory Scorecard`).
+- **Persistent Data Preservation:** Entering `/factory/plastic` or switching between Plastic and Textile NEVER wipes `factory_erp.db`; `handleEnterFactory` only aligns the backend sector if it was previously left on a non-plastic sector (`food_bottling`). All Work Orders, Purchase Orders, Quality/Maintenance records, and Simulation Days remain intact across industry switches.
+
+### Textile Integration (`textile` -> `/factory/textile`)
+- Actively selectable on the Entry Screen (not disabled or coming-soon) and routed cleanly to `/factory/textile`.
+- Backed by **`backend/sectors/textile.py`**, defining `TEXTILE_SECTOR_CONFIG` (5 production stages from Yarn Preparation to Fabric Quality & Packing, 5 machine archetypes, Textile KPI focus, and 7 shared ERP modules) and **`TextileEngineAdapter`** with typed integration contracts (`get_sector_blueprint`, `get_capacity_rules`, `get_setup_matrix_rules`, `is_simulation_ready`).
+- Full Textile transactional production engine (seed dataset, textile work order cycle calculations, and textile crises) is intentionally left ready for plug-in per task scope.
+
+---
+
+## 7. Test Results
+
+### Backend Automated Tests (`pytest`)
+Executed via `backend/.venv/Scripts/pytest.exe -v tests/test_e2e.py test_excel_engine.py test_phase3_simulation.py test_phase4_enterprise.py test_qm_pm_integration.py test_industries_registry.py`:
+- **Result:** **`27 passed in 8.33s` (0 failed)**
+  - All 18 Phase 1–4 existing ERP/Excel/Simulation/Enterprise tests: **PASSED**
+  - All 6 QM & PM integration test suites (10 scenarios): **PASSED**
+  - All 3 new multi-sector tests in `backend/test_industries_registry.py`: **PASSED**
+    - `test_industry_registry_lists_plastic_and_textile`
+    - `test_textile_sector_detail_and_adapter_contract`
+    - `test_switching_to_textile_and_back_preserves_plastic_simulation_data` (verified creating a Plastic WO + advancing to Day 2, visiting Textile, and returning to Plastic preserves Day 2 and the Work Order intact)
+
+### Frontend Entry Screen, Session & Routing Tests
+Executed via `node frontend/scripts/verify_entry_flow.mjs`:
+- **Result:** **`ALL 7 ENTRY SCREEN, SESSION, REGISTRY & ROUTING CHECKS PASSED`**
+  - Entry route `/` resolution, empty/whitespace username rejection, valid username trimming, Plastic & Textile registry presence, `/factory/plastic` routing & session persistence, returning to `/` and switching to `/factory/textile` while preserving username & `createdAt`, and unknown route fallback.
+
+### Frontend Production Build & Design Audit
+- `npm run build` (`vite build`): **`✓ built in 4.62s`** (`dist/assets/index-DkoTY9tr.js 400.93 kB`, `dist/assets/index-Bp0VtleB.css 33.13 kB`, 0 errors).
+- Anti-AI-Slop regex audit across all `frontend/src/**/*.jsx`: **0 violations**.
+
+---
+
+## 8. Known Limitations
+
+- **Textile Simulation Engine Not Yet Populated:** Per task scope, Textile provides full sector configuration, routing (`/factory/textile`), workspace UI, and backend `TextileEngineAdapter` integration hooks, while the full Textile transactional production dataset and simulation engine remain decoupled for the dedicated Textile implementation phase.
+- **Client-Side Lightweight Session:** User session (`username`, `selectedIndustry`, `createdAt`) is stored in browser `localStorage` without backend multi-user authentication or per-user database isolation.
+- **SPA Server Fallback in Production Hosting:** Vite dev/preview handles `/factory/plastic` and `/factory/textile` automatically; if deployed behind a static reverse proxy (e.g. Nginx), configure SPA fallback to `index.html`.

@@ -27,6 +27,10 @@ export function extractApiError(error, fallback = 'İşlem sırasında beklenmey
 }
 
 export const erpApi = {
+  getIndustries: () => api.get('/industries').then((r) => r.data),
+  getIndustryDetail: (industryId) =>
+    api.get(`/industries/${industryId}`).then((r) => r.data),
+
   getDashboard: () => api.get('/dashboard').then((r) => r.data),
   resetSandbox: () => api.post('/sandbox/reset').then((r) => r.data),
 
